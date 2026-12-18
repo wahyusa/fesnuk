@@ -24,7 +24,7 @@ export default defineConfig({
 				name: "fesnukcms",
 			}),
 			EMDASH_ROOMS: bindings.durableObject({
-				worker: "my-emdash-site",
+				worker: "fesnuk",
 				exportName: "EmDashRoom",
 			}),
 			// Sandboxed plugins require Worker Loader, available on Workers paid plans. Uncomment to enable:
