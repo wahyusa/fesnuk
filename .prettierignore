@@ -1,0 +1,17 @@
+# Build & runtime caches
+dist
+.astro
+.cloudflare
+.wrangler
+node_modules
+
+# Generated & lock files
+emdash-env.d.ts
+.emdash
+package-lock.json
+pnpm-lock.yaml
+
+# CMS seed data, uploads & bundled agent skills
+seed
+uploads
+.agents

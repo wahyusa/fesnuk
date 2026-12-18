@@ -12,7 +12,9 @@
     "build": "astro build",
     "preview": "astro preview",
     "deploy": "astro build && cf deploy --prebuilt",
-    "typecheck": "astro check"
+    "typecheck": "astro check",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "dependencies": {
     "@astrojs/cloudflare": "^15.0.0",
@@ -27,6 +29,8 @@
     "@astrojs/check": "^0.9.12",
     "@cloudflare/workers-types": "^5.20260820.1",
     "cf": "^1.1.0",
+    "prettier": "^3.10.3",
+    "prettier-plugin-astro": "^1.1.2",
     "wrangler": "^4.171.0"
   }
 }
