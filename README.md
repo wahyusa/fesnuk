@@ -1,30 +1,55 @@
-# Fesnuk
+# EmDash Starter Template (Cloudflare)
 
-PT Fesnuk Rajin Skrol
+A general-purpose starting point for building sites with [EmDash](https://github.com/emdash-cms/emdash) on Cloudflare Workers. Includes posts, pages, categories, and tags with minimal styling -- designed as a base you can build on rather than a finished theme.
 
-## Basic Installation
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/emdash-cms/templates/tree/main/starter-cloudflare)
+
+## What's Included
+
+- Posts with category and tag archives
+- Static pages via slug routing
+- Seed data with demo content
+- D1 database and R2 storage pre-configured
+
+## Pages
+
+| Page | Route |
+|---|---|
+| Homepage | `/` |
+| All posts | `/posts` |
+| Single post | `/posts/:slug` |
+| Category archive | `/category/:slug` |
+| Tag archive | `/tag/:slug` |
+| Static pages | `/:slug` |
+| 404 | fallback |
+
+## Infrastructure
+
+- **Runtime:** Cloudflare Workers
+- **Database:** D1
+- **Storage:** R2
+- **Framework:** Astro with `@astrojs/cloudflare`
+
+## Local Development
 
 ```bash
-# Clone this repo
-`git clone https://github.com/wahyusa/fesnuk`
-
-# Install dependencies
-`npm i`
-
-# Run on local environment
-`npm run dev`
-
-# Deploy to Cloudflare Worker
-`npm run deploy`
+npm install
+npm run dev
 ```
 
-## Techstack
+Open http://localhost:4321/_emdash/admin and complete the setup wizard. EmDash runs database migrations and applies the starter seed during setup. The site is available at http://localhost:4321.
 
-- TypeScript
-- SvelteKit
-- Tailwind CSS with plugin forms and typography
-- Eslint
-- Prettier
-- Svelte adapter cloudflare
-- Vite
-- Wrangler (Cloudflare)
+## Deploying
+
+```bash
+npx wrangler login
+npm run deploy
+```
+
+The first deployment provisions the named D1 database and R2 bucket from `wrangler.jsonc`. See [Deploy to Cloudflare](https://docs.emdashcms.com/deployment/cloudflare/) for production setup, or use the deploy button above.
+
+## See Also
+
+- [Node.js variant](../starter) -- same template using SQLite and local file storage
+- [All templates](../)
+- [EmDash documentation](https://docs.emdashcms.com/)
