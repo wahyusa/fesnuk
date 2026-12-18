@@ -2,7 +2,7 @@ import { bindings, defineConfig, exports, triggers } from "cf/config";
 
 export default defineConfig({
 	worker: {
-		name: "my-emdash-site",
+		name: "fesnuk",
 		compatibilityDate: "2026-02-24",
 		compatibilityFlags: ["nodejs_compat"],
 		entrypoint: "./src/worker.ts",
@@ -18,10 +18,10 @@ export default defineConfig({
 		],
 		env: {
 			DB: bindings.d1({
-				name: "my-emdash-site",
+				name: "fesnukcms",
 			}),
 			MEDIA: bindings.r2({
-				name: "my-emdash-media",
+				name: "fesnukcms",
 			}),
 			EMDASH_ROOMS: bindings.durableObject({
 				worker: "my-emdash-site",
