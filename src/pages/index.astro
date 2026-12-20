@@ -1,6 +1,8 @@
 ---
 import { getEmDashCollection, getSiteSettings } from "emdash";
-import { Image } from "emdash/ui";
+// import { Image } from "emdash/ui";
+import { Image } from "astro:assets";
+import mascot from "../../src/assets/mascot.png";
 import Base from "../layouts/Base.astro";
 import { resolveStarterSiteIdentity } from "../utils/site-identity";
 
@@ -50,10 +52,12 @@ if (Astro.cache?.enabled) Astro.cache.set(cacheHint);
 	} -->
 
 	<!-- My Custom Page Design -->
-	<main>
+	<main class="bg-[#F8F9FB] text-[#14181F]">
 		<header class="ring flex sticky top-0 bg-neutral-100/20 backdrop-blur-sm">
-			<nav class="flex justify-between max-w-5xl mx-auto w-full">
-				<a href="#!">LOGO</a>
+			<nav class="flex items-center justify-between max-w-5xl mx-auto w-full">
+				<a href="#!">
+					<Image src={mascot} alt="mascot" class="size-14 p-3 rounded-full" />
+				</a>
 				<div class="flex gap-6">
 					<a href="#!">Course</a>
 					<a href="#!">Blog</a>
@@ -61,13 +65,23 @@ if (Astro.cache?.enabled) Astro.cache.set(cacheHint);
 				</div>
 			</nav>
 		</header>
-		<section id="hero" class="text-6xl min-h-dvh">
-			Lorem, ipsum dolor sit amet consectetur adipisicing elit. Eius veniam quae
-			deleniti? Praesentium commodi, odit est blanditiis dolorem rerum amet
-			mollitia sint suscipit cumque ut adipisci, nulla vitae! Perspiciatis,
-			eos.Lorem, ipsum dolor sit amet consectetur adipisicing elit. Eius veniam
-			quae deleniti? Praesentium commodi, odit est blanditiis dolorem rerum amet
-			mollitia sint suscipit cumque ut adipisci, nulla vitae! Perspiciatis, eos.
+		<!-- instead of using min-h-dvh, make calculation -3.5rem or 56px it is from stickt top navbar -->
+		<section
+			id="hero"
+			class="grid grid-cols-1 items-center min-h-[calc(100dvh-3.5rem)] max-w-5xl mx-auto md:grid-cols-12"
+		>
+			<div class="md:col-span-5 flex items-center justify-center">
+				<Image src={mascot} class="size-64 rounded-full" alt="mascot" />
+			</div>
+			<div class="md:col-span-7">
+				<h1 class="font-bold leading-[1.15] tracking-tight text-4xl">
+					Something Something Something
+				</h1>
+				<p class="mx-0 mt-4 max-w-xl leading-relaxed text-xl text-[#5C6470]">
+					Lorem ipsum dolor sit amet consectetur adipisicing elit. Maxime nobis
+					alias iure repellat ab earum nulla
+				</p>
+			</div>
 		</section>
 	</main>
 </Base>
