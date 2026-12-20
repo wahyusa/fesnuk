@@ -40,5 +40,9 @@
     "prettier": "^3.10.3",
     "prettier-plugin-astro": "^1.1.2",
     "wrangler": "^4.171.0"
+  },
+  "allowScripts": {
+    "esbuild": true,
+    "workerd": true
   }
 }

@@ -50,11 +50,24 @@ if (Astro.cache?.enabled) Astro.cache.set(cacheHint);
 	} -->
 
 	<!-- My Custom Page Design -->
-	<h1 class="text-5xl font-semibold">Lorem ipsum</h1>
-	<p>
-		Lorem, ipsum dolor sit amet consectetur adipisicing elit. Aperiam nihil
-		alias facilis, <span class="font-mono">libero quod saepe vero</span> nisi,
-		deserunt laborum nulla excepturi id sit repellendus a mollitia rerum
-		blanditiis ullam.
-	</p>
+	<main>
+		<header class="ring flex sticky top-0 bg-neutral-100/20 backdrop-blur-sm">
+			<nav class="flex justify-between max-w-5xl mx-auto w-full">
+				<a href="#!">LOGO</a>
+				<div class="flex gap-6">
+					<a href="#!">Course</a>
+					<a href="#!">Blog</a>
+					<a href="#!">CTA</a>
+				</div>
+			</nav>
+		</header>
+		<section id="hero" class="text-6xl min-h-dvh">
+			Lorem, ipsum dolor sit amet consectetur adipisicing elit. Eius veniam quae
+			deleniti? Praesentium commodi, odit est blanditiis dolorem rerum amet
+			mollitia sint suscipit cumque ut adipisci, nulla vitae! Perspiciatis,
+			eos.Lorem, ipsum dolor sit amet consectetur adipisicing elit. Eius veniam
+			quae deleniti? Praesentium commodi, odit est blanditiis dolorem rerum amet
+			mollitia sint suscipit cumque ut adipisci, nulla vitae! Perspiciatis, eos.
+		</section>
+	</main>
 </Base>
