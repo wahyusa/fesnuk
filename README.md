@@ -67,9 +67,13 @@ Astro SSR application running on Cloudflare Workers with Cloudflare D1, Drizzle 
     ├── lib/
     │   ├── env.ts              # Runtime env & OAuth credential validation
     │   ├── auth.ts             # Request-scoped Better Auth factory (createAuth)
-    │   └── auth-client.ts      # Browser auth client (signIn, signOut, getSession)
+    │   ├── auth-client.ts      # Browser auth client (signIn, signOut, updateUser, isUsernameAvailable)
+    │   ├── username.ts         # @username validation, reserved handles, and /@username path helper
+    │   └── routing.ts          # %40 profile canonicalization & post-auth onboarding redirect rules
     └── pages/
         ├── index.astro         # Starter auth status & OAuth sign-in page
+        ├── onboarding.astro    # Post-auth @username claim page
+        ├── @[username].astro   # Public user profile page (/@username, User #N badge)
         └── api/auth/[...all].ts # Better Auth catch-all HTTP handler (/api/auth/*)
 ```
 
