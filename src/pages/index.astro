@@ -2,8 +2,6 @@
 import { env } from 'cloudflare:workers';
 import { getConfiguredOAuthProviders } from '../lib/env';
 
-export const prerender = false;
-
 const { user, session } = Astro.locals;
 const providers = getConfiguredOAuthProviders(env);
 ---
