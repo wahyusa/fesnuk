@@ -1,0 +1,379 @@
+---
+import { env } from 'cloudflare:workers';
+import { getConfiguredOAuthProviders } from '../lib/env';
+import {
+	buildProfilePath,
+	MAX_USERNAME_LENGTH,
+	MIN_USERNAME_LENGTH,
+} from '../lib/username';
+
+const { user, auth } = Astro.locals;
+
+if (!user) {
+	return Astro.redirect('/', 302);
+}
+
+const configuredProviders = getConfiguredOAuthProviders(env);
+const linkedAccounts = await auth.api.listUserAccounts({
+	headers: Astro.request.headers,
+});
+
+const canUnlinkAny = linkedAccounts.length > 1;
+const profilePath = user.username ? buildProfilePath(user.username) : null;
+const currentDisplayHandle = user.displayUsername ?? user.username ?? '';
+
+const oauthProviders = [
+	{
+		id: 'github' as const,
+		label: 'GitHub',
+		configured: configuredProviders.github,
+		envHint: 'GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET',
+	},
+	{
+		id: 'google' as const,
+		label: 'Google',
+		configured: configuredProviders.google,
+		envHint: 'GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET',
+	},
+];
+
+const linkedByProvider = new Map(
+	linkedAccounts.map((account) => [account.providerId, account]),
+);
+
+const callbackError = Astro.url.searchParams.get('error');
+const callbackErrorDescription = Astro.url.searchParams.get('error_description');
+---
+
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<link rel="icon" href="/favicon.ico" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="generator" content={Astro.generator} />
+		<title>Account settings — fesnuk</title>
+	</head>
+	<body>
+		<main>
+			<nav aria-label="Account navigation">
+				<p>
+					<a href="/">← Home</a>
+					{profilePath && (
+						<>
+							{' '}
+							· <a href={profilePath}>View public profile (@{currentDisplayHandle})</a>
+						</>
+					)}
+				</p>
+			</nav>
+
+			<h1>Account settings</h1>
+			<p>
+				<strong>{user.name}</strong> ({user.email})
+				{typeof user.userNumber === 'number' && <> · User #{user.userNumber}</>}
+			</p>
+
+			{
+				callbackError && (
+					<p role="alert">
+						Account linking error: <code>{callbackError}</code>
+						{callbackErrorDescription ? ` — ${callbackErrorDescription}` : ''}
+					</p>
+				)
+			}
+
+			<section aria-labelledby="handle-heading">
+				<h2 id="handle-heading">Public username</h2>
+				<form
+					id="handle-form"
+					method="post"
+					action="/api/auth/update-user"
+					data-current-username={user.username ?? ''}
+					novalidate
+				>
+					<div>
+						<label for="username-input">Username *</label>
+						<input
+							id="username-input"
+							name="username"
+							type="text"
+							required
+							value={currentDisplayHandle}
+							minlength={MIN_USERNAME_LENGTH}
+							maxlength={MAX_USERNAME_LENGTH}
+							pattern="[A-Za-z0-9_]+"
+							autocomplete="username"
+							autocorrect="off"
+							autocapitalize="none"
+							spellcheck="false"
+							enterkeyhint="done"
+							aria-describedby="username-help handle-status"
+						/>
+						<p id="username-help">
+							{MIN_USERNAME_LENGTH}–{MAX_USERNAME_LENGTH} characters: letters, numbers,
+							and underscores. Updating letter casing updates your display handle while
+							keeping your <code>/@username</code> URL.
+						</p>
+						<p id="handle-status" role="status" aria-live="polite" hidden></p>
+					</div>
+					<button id="save-handle-btn" type="submit">Save username</button>
+				</form>
+			</section>
+
+			<section aria-labelledby="connections-heading">
+				<h2 id="connections-heading">Connected accounts</h2>
+				<p>
+					Link multiple providers so you can sign in with any of them under the same
+					account.
+				</p>
+
+				<ul>
+					{
+						oauthProviders.map((provider) => {
+							const linked = linkedByProvider.get(provider.id);
+							const hintId = `${provider.id}-connection-hint`;
+
+							return (
+								<li>
+									<p>
+										<strong>{provider.label}</strong>:{' '}
+										{linked ? (
+											<>
+												Connected (since{' '}
+												<time datetime={new Date(linked.createdAt).toISOString()}>
+													{new Date(linked.createdAt).toLocaleDateString('en-US', {
+														year: 'numeric',
+														month: 'short',
+														day: 'numeric',
+													})}
+												</time>
+												)
+											</>
+										) : (
+											'Not connected'
+										)}
+									</p>
+
+									{linked ? (
+										<>
+											<button
+												type="button"
+												data-unlink-account-id={linked.id}
+												data-provider-label={provider.label}
+												aria-describedby={!canUnlinkAny ? hintId : undefined}
+												disabled={!canUnlinkAny}
+											>
+												Unlink {provider.label}
+											</button>
+											{!canUnlinkAny && (
+												<p id={hintId}>
+													Connect another sign-in method before unlinking your only
+													account.
+												</p>
+											)}
+										</>
+									) : (
+										<>
+											<button
+												type="button"
+												data-link-provider={provider.id}
+												aria-describedby={!provider.configured ? hintId : undefined}
+												disabled={!provider.configured}
+											>
+												Connect {provider.label}
+											</button>
+											{!provider.configured && (
+												<p id={hintId}>
+													Placeholder — configure <code>{provider.envHint}</code> in{' '}
+													<code>.env</code> to enable {provider.label} linking.
+												</p>
+											)}
+										</>
+									)}
+								</li>
+							);
+						})
+					}
+				</ul>
+
+				<p id="connections-status" role="status" aria-live="polite" hidden></p>
+			</section>
+		</main>
+
+		<script>
+			import {
+				isUsernameAvailable,
+				linkSocial,
+				unlinkAccount,
+				updateUser,
+			} from '../lib/auth-client';
+			import { validateUsernameInput } from '../lib/username';
+
+			const handleForm = document.getElementById('handle-form') as HTMLFormElement | null;
+			const usernameInput = document.getElementById('username-input') as HTMLInputElement | null;
+			const handleStatus = document.getElementById('handle-status');
+			const saveHandleBtn = document.getElementById('save-handle-btn') as HTMLButtonElement | null;
+
+			const connectionsStatus = document.getElementById('connections-status');
+			const linkButtons = document.querySelectorAll<HTMLButtonElement>('[data-link-provider]');
+			const unlinkButtons = document.querySelectorAll<HTMLButtonElement>(
+				'[data-unlink-account-id]',
+			);
+
+			function describeFailure(reason: string): string {
+				switch (reason) {
+					case 'too_short':
+						return 'Username must be at least 3 characters.';
+					case 'too_long':
+						return 'Username must be at most 24 characters.';
+					case 'invalid_characters':
+						return 'Use only letters (A-Z), numbers (0-9), and underscores (_).';
+					case 'reserved':
+						return 'That username is reserved. Please choose another.';
+					default:
+						return 'Invalid username.';
+				}
+			}
+
+			function setHandleMessage(message: string | null, isError = false) {
+				if (!usernameInput || !handleStatus) return;
+				if (!message) {
+					usernameInput.removeAttribute('aria-invalid');
+					handleStatus.textContent = '';
+					handleStatus.hidden = true;
+					return;
+				}
+				if (isError) {
+					usernameInput.setAttribute('aria-invalid', 'true');
+				} else {
+					usernameInput.removeAttribute('aria-invalid');
+				}
+				handleStatus.textContent = message;
+				handleStatus.hidden = false;
+			}
+
+			function setConnectionMessage(message: string | null) {
+				if (!connectionsStatus) return;
+				if (!message) {
+					connectionsStatus.textContent = '';
+					connectionsStatus.hidden = true;
+					return;
+				}
+				connectionsStatus.textContent = message;
+				connectionsStatus.hidden = false;
+			}
+
+			usernameInput?.addEventListener('input', () => {
+				if (usernameInput.hasAttribute('aria-invalid')) {
+					setHandleMessage(null);
+				}
+			});
+
+			usernameInput?.addEventListener('blur', () => {
+				if (!usernameInput.value.trim()) return;
+				const check = validateUsernameInput(usernameInput.value);
+				if (!check.valid) {
+					setHandleMessage(describeFailure(check.reason), true);
+				}
+			});
+
+			handleForm?.addEventListener('submit', async (event) => {
+				event.preventDefault();
+				if (!usernameInput || !saveHandleBtn) return;
+
+				const check = validateUsernameInput(usernameInput.value);
+				if (!check.valid) {
+					setHandleMessage(describeFailure(check.reason), true);
+					usernameInput.focus();
+					return;
+				}
+
+				const currentNormalized = (handleForm.dataset.currentUsername ?? '').toLowerCase();
+				setHandleMessage(null);
+				saveHandleBtn.disabled = true;
+
+				try {
+					// Only check external availability when switching to a different normalized handle
+					// (allow casing-only updates like `wahyusa` -> `WahyuSA` on the user's own handle).
+					if (check.normalized !== currentNormalized) {
+						const availability = await isUsernameAvailable({
+							username: check.display,
+						});
+						if (availability.error) {
+							setHandleMessage(
+								availability.error.message ?? 'Could not check username availability.',
+								true,
+							);
+							saveHandleBtn.disabled = false;
+							return;
+						}
+						if (!availability.data?.available) {
+							setHandleMessage(`@${check.normalized} is already taken.`, true);
+							usernameInput.focus();
+							saveHandleBtn.disabled = false;
+							return;
+						}
+					}
+
+					const updateResult = await updateUser({
+						username: check.display,
+					});
+
+					if (updateResult.error) {
+						setHandleMessage(updateResult.error.message ?? 'Failed to update username.', true);
+						saveHandleBtn.disabled = false;
+						return;
+					}
+
+					window.location.reload();
+				} catch {
+					setHandleMessage('Network error while updating username.', true);
+					saveHandleBtn.disabled = false;
+				}
+			});
+
+			for (const button of linkButtons) {
+				button.addEventListener('click', async () => {
+					const provider = button.dataset.linkProvider;
+					if (provider !== 'github' && provider !== 'google') return;
+
+					setConnectionMessage(null);
+					button.disabled = true;
+
+					const { error } = await linkSocial({
+						provider,
+						callbackURL: '/settings',
+						errorCallbackURL: '/settings',
+					});
+
+					if (error) {
+						setConnectionMessage(error.message ?? `Failed to start ${provider} linking.`);
+						button.disabled = false;
+					}
+				});
+			}
+
+			for (const button of unlinkButtons) {
+				button.addEventListener('click', async () => {
+					const accountId = button.dataset.unlinkAccountId;
+					const label = button.dataset.providerLabel ?? 'account';
+					if (!accountId) return;
+
+					setConnectionMessage(null);
+					button.disabled = true;
+
+					const { error } = await unlinkAccount({ accountId });
+					if (error) {
+						setConnectionMessage(error.message ?? `Failed to unlink ${label}.`);
+						button.disabled = false;
+						return;
+					}
+
+					window.location.reload();
+				});
+			}
+		</script>
+	</body>
+</html>

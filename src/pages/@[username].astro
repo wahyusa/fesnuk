@@ -109,7 +109,14 @@ const pageTitle = profileUser ? `${profileUser.name} (${handleDisplay}) — fesn
 							</dd>
 						</dl>
 
-						{isOwnProfile && <p><em>This is your public profile.</em></p>}
+						{
+							isOwnProfile && (
+								<p>
+									<em>This is your public profile.</em> ·{' '}
+									<a href="/settings">Account settings</a>
+								</p>
+							)
+						}
 					</article>
 				) : (
 					<section aria-labelledby="not-found-heading">

@@ -48,6 +48,7 @@ const profilePath = user?.username ? buildProfilePath(user.username) : null;
 							) : (
 								<a href="/onboarding">Choose your @username</a>
 							)}
+							{' '}· <a href="/settings">Account settings</a>
 						</p>
 						<p>Email: {user.email}</p>
 						{session && (
