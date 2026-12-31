@@ -10,7 +10,12 @@
     "build": "astro build",
     "preview": "astro preview",
     "astro": "astro",
-    "generate-types": "cf workers types"
+    "generate-types": "cf workers types",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate:local": "cf d1 migrations apply 538cfac7-1f0b-4a12-bfe9-b7c8f59aa4f9 --local",
+    "db:migrate:remote": "cf d1 migrations apply 538cfac7-1f0b-4a12-bfe9-b7c8f59aa4f9",
+    "db:migrations:list": "cf d1 migrations list 538cfac7-1f0b-4a12-bfe9-b7c8f59aa4f9 --local",
+    "db:studio": "drizzle-kit studio"
   },
   "dependencies": {
     "@astrojs/cloudflare": "^15.0.1",
