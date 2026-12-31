@@ -9,4 +9,13 @@ export const authClient = createAuthClient({
 	plugins: [usernameClient(), inferAdditionalFields<Auth>()],
 });
 
-export const { signIn, signOut, getSession, updateUser, isUsernameAvailable } = authClient;
+export const {
+	signIn,
+	signOut,
+	getSession,
+	updateUser,
+	isUsernameAvailable,
+	linkSocial,
+	unlinkAccount,
+	listAccounts,
+} = authClient;

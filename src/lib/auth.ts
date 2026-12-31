@@ -39,6 +39,19 @@ export function createAuth(runtimeEnv: Env, cfContext?: ExecutionContext) {
 				},
 			},
 		},
+		account: {
+			// Encrypt OAuth access/refresh tokens at rest in D1 (backward-compatible with pre-existing tokens).
+			encryptOAuthTokens: true,
+			accountLinking: {
+				enabled: true,
+				trustedProviders: ['github', 'google'],
+				// Allows an already-signed-in user to explicitly link a provider via `/link-social`
+				// even when their secondary social account uses a different email address.
+				allowDifferentEmails: true,
+				// Prevent locking a user out by unlinking their sole remaining authentication method.
+				allowUnlinkingAll: false,
+			},
+		},
 		plugins: [
 			username({
 				minUsernameLength: MIN_USERNAME_LENGTH,
