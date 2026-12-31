@@ -73,6 +73,7 @@ Astro SSR application running on Cloudflare Workers with Cloudflare D1, Drizzle 
     └── pages/
         ├── index.astro         # Starter auth status & OAuth sign-in page
         ├── onboarding.astro    # Post-auth @username claim page
+        ├── settings.astro      # Connected social accounts & @username settings page
         ├── @[username].astro   # Public user profile page (/@username, User #N badge)
         └── api/auth/[...all].ts # Better Auth catch-all HTTP handler (/api/auth/*)
 ```
