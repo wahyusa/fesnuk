@@ -1,9 +1,11 @@
 ---
 import { env } from 'cloudflare:workers';
 import { getConfiguredOAuthProviders } from '../lib/env';
+import { buildProfilePath } from '../lib/username';
 
 const { user, session } = Astro.locals;
 const providers = getConfiguredOAuthProviders(env);
+const profilePath = user?.username ? buildProfilePath(user.username) : null;
 ---
 
 <!doctype html>
@@ -34,8 +36,20 @@ const providers = getConfiguredOAuthProviders(env);
 							/>
 						)}
 						<p>
-							<strong>{user.name}</strong> ({user.email})
+							<strong>{user.name}</strong>
+							{typeof user.userNumber === 'number' && <> · <span>User #{user.userNumber}</span></>}
 						</p>
+						<p>
+							{profilePath ? (
+								<>
+									Public profile:{' '}
+									<a href={profilePath}>@{user.displayUsername ?? user.username}</a>
+								</>
+							) : (
+								<a href="/onboarding">Choose your @username</a>
+							)}
+						</p>
+						<p>Email: {user.email}</p>
 						{session && (
 							<p>
 								Session expires:{' '}

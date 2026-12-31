@@ -1,6 +1,10 @@
 import { env } from 'cloudflare:workers';
 import { defineMiddleware } from 'astro:middleware';
 import { createAuth } from './lib/auth';
+import {
+	resolvePercentEncodedProfileRedirect,
+	shouldRedirectToOnboarding,
+} from './lib/routing';
 
 const AUTH_API_PREFIX = '/api/auth';
 
@@ -8,6 +12,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
 	// Skip runtime auth/D1 lookups when prerendering static routes at build time.
 	if (context.isPrerendered) {
 		return next();
+	}
+
+	const canonicalProfileRedirect = resolvePercentEncodedProfileRedirect(context.url);
+	if (canonicalProfileRedirect) {
+		return context.redirect(canonicalProfileRedirect, 301);
 	}
 
 	const auth = createAuth(env, context.locals.cfContext);
@@ -34,6 +43,17 @@ export const onRequest = defineMiddleware(async (context, next) => {
 			context.locals.user = activeSession.user;
 			context.locals.session = activeSession.session;
 		}
+	}
+
+	if (
+		shouldRedirectToOnboarding({
+			method: context.request.method,
+			pathname,
+			hasUser: context.locals.user !== null,
+			username: context.locals.user?.username,
+		})
+	) {
+		return context.redirect('/onboarding', 302);
 	}
 
 	return next();

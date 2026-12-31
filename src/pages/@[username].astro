@@ -1,0 +1,123 @@
+---
+import { env } from 'cloudflare:workers';
+import { eq } from 'drizzle-orm';
+import { createDb, schema } from '../db/index';
+import { buildProfilePath, validateUsernameInput } from '../lib/username';
+
+const rawUsername = Astro.params.username ?? '';
+const parsed = validateUsernameInput(rawUsername);
+
+let profileUser: {
+	id: string;
+	name: string;
+	username: string | null;
+	displayUsername: string | null;
+	userNumber: number | null;
+	image: string | null;
+	createdAt: Date;
+} | null = null;
+
+if (parsed.valid) {
+	const db = createDb(env.DB);
+	// Select only public profile columns (never expose `email` on public profile queries).
+	const found = await db
+		.select({
+			id: schema.user.id,
+			name: schema.user.name,
+			username: schema.user.username,
+			displayUsername: schema.user.displayUsername,
+			userNumber: schema.user.userNumber,
+			image: schema.user.image,
+			createdAt: schema.user.createdAt,
+		})
+		.from(schema.user)
+		.where(eq(schema.user.username, parsed.normalized))
+		.limit(1);
+
+	profileUser = found[0] ?? null;
+}
+
+if (!profileUser || !profileUser.username) {
+	Astro.response.status = 404;
+} else if (rawUsername !== profileUser.username) {
+	// Canonicalize mixed-case requests (`/@ThinkPad` -> 301 `/@thinkpad`)
+	return Astro.redirect(buildProfilePath(profileUser.username), 301);
+}
+
+const isOwnProfile = Boolean(profileUser && Astro.locals.user?.id === profileUser.id);
+const handleDisplay = profileUser
+	? `@${profileUser.displayUsername ?? profileUser.username}`
+	: `@${rawUsername}`;
+const pageTitle = profileUser ? `${profileUser.name} (${handleDisplay}) — fesnuk` : 'Profile not found — fesnuk';
+---
+
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<link rel="icon" href="/favicon.ico" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="generator" content={Astro.generator} />
+		<title>{pageTitle}</title>
+	</head>
+	<body>
+		<main>
+			<nav aria-label="Breadcrumb">
+				<p><a href="/">← Home</a></p>
+			</nav>
+
+			{
+				profileUser ? (
+					<article aria-labelledby="profile-name">
+						<header>
+							{profileUser.image && (
+								<img
+									src={profileUser.image}
+									alt=""
+									width="64"
+									height="64"
+									referrerpolicy="no-referrer"
+								/>
+							)}
+							<h1 id="profile-name">{profileUser.name}</h1>
+							<p>
+								<strong>{handleDisplay}</strong>
+								{typeof profileUser.userNumber === 'number' && (
+									<> · <span>User #{profileUser.userNumber}</span></>
+								)}
+							</p>
+						</header>
+
+						<dl>
+							<dt>Member number</dt>
+							<dd>
+								{typeof profileUser.userNumber === 'number'
+									? `#${profileUser.userNumber}`
+									: 'Unassigned'}
+							</dd>
+
+							<dt>Joined</dt>
+							<dd>
+								<time datetime={profileUser.createdAt.toISOString()}>
+									{profileUser.createdAt.toLocaleDateString('en-US', {
+										year: 'numeric',
+										month: 'short',
+										day: 'numeric',
+									})}
+								</time>
+							</dd>
+						</dl>
+
+						{isOwnProfile && <p><em>This is your public profile.</em></p>}
+					</article>
+				) : (
+					<section aria-labelledby="not-found-heading">
+						<h1 id="not-found-heading">Profile not found</h1>
+						<p>No user exists at <code>{handleDisplay}</code>.</p>
+					</section>
+				)
+			}
+		</main>
+	</body>
+</html>

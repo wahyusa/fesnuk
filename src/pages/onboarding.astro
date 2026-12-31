@@ -1,0 +1,182 @@
+---
+import {
+	buildProfilePath,
+	MAX_USERNAME_LENGTH,
+	MIN_USERNAME_LENGTH,
+} from '../lib/username';
+
+const { user } = Astro.locals;
+
+if (!user) {
+	return Astro.redirect('/', 302);
+}
+
+if (user.username) {
+	return Astro.redirect(buildProfilePath(user.username), 302);
+}
+---
+
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<link rel="icon" href="/favicon.ico" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="generator" content={Astro.generator} />
+		<title>Choose your username — fesnuk</title>
+	</head>
+	<body>
+		<main>
+			<h1>Choose your username</h1>
+			<p>
+				Signed in as <strong>{user.name}</strong>
+				{typeof user.userNumber === 'number' && <> (User #{user.userNumber})</>}. Pick a
+				unique handle for your public profile URL.
+			</p>
+
+			<form id="username-form" method="post" action="/api/auth/update-user" novalidate>
+				<div>
+					<label for="username-input">Username *</label>
+					<input
+						id="username-input"
+						name="username"
+						type="text"
+						required
+						minlength={MIN_USERNAME_LENGTH}
+						maxlength={MAX_USERNAME_LENGTH}
+						pattern="[A-Za-z0-9_]+"
+						autocomplete="username"
+						autocorrect="off"
+						autocapitalize="none"
+						spellcheck="false"
+						enterkeyhint="done"
+						aria-describedby="username-help username-error"
+					/>
+					<p id="username-help">
+						{MIN_USERNAME_LENGTH}–{MAX_USERNAME_LENGTH} characters: letters (A–Z),
+						numbers (0–9), and underscores (_). Your profile will live at{' '}
+						<code>/@username</code>.
+					</p>
+					<p id="username-error" role="status" aria-live="polite" hidden></p>
+				</div>
+
+				<div>
+					<button id="claim-btn" type="submit">Claim username</button>
+					<button id="sign-out-btn" type="button">Sign out</button>
+				</div>
+			</form>
+		</main>
+
+		<script>
+			import { isUsernameAvailable, signOut, updateUser } from '../lib/auth-client';
+			import { buildProfilePath, validateUsernameInput } from '../lib/username';
+
+			const form = document.getElementById('username-form') as HTMLFormElement | null;
+			const input = document.getElementById('username-input') as HTMLInputElement | null;
+			const errorEl = document.getElementById('username-error');
+			const claimBtn = document.getElementById('claim-btn') as HTMLButtonElement | null;
+			const signOutBtn = document.getElementById('sign-out-btn') as HTMLButtonElement | null;
+
+			function describeFailure(reason: string): string {
+				switch (reason) {
+					case 'too_short':
+						return 'Username must be at least 3 characters.';
+					case 'too_long':
+						return 'Username must be at most 24 characters.';
+					case 'invalid_characters':
+						return 'Use only letters (A-Z), numbers (0-9), and underscores (_).';
+					case 'reserved':
+						return 'That username is reserved. Please choose another.';
+					default:
+						return 'Invalid username.';
+				}
+			}
+
+			function setFieldError(message: string | null) {
+				if (!input || !errorEl) return;
+				if (message) {
+					input.setAttribute('aria-invalid', 'true');
+					errorEl.textContent = message;
+					errorEl.hidden = false;
+				} else {
+					input.removeAttribute('aria-invalid');
+					errorEl.textContent = '';
+					errorEl.hidden = true;
+				}
+			}
+
+			// Clear error on active typing; validate once user exits field (`blur`).
+			input?.addEventListener('input', () => {
+				if (input.hasAttribute('aria-invalid')) {
+					setFieldError(null);
+				}
+			});
+
+			input?.addEventListener('blur', () => {
+				if (!input.value.trim()) return;
+				const check = validateUsernameInput(input.value);
+				if (!check.valid) {
+					setFieldError(describeFailure(check.reason));
+				}
+			});
+
+			form?.addEventListener('submit', async (event) => {
+				event.preventDefault();
+				if (!input || !claimBtn) return;
+
+				const check = validateUsernameInput(input.value);
+				if (!check.valid) {
+					setFieldError(describeFailure(check.reason));
+					input.focus();
+					return;
+				}
+
+				setFieldError(null);
+				claimBtn.disabled = true;
+
+				try {
+					const availability = await isUsernameAvailable({
+						username: check.display,
+					});
+
+					if (availability.error) {
+						setFieldError(availability.error.message ?? 'Could not verify username availability.');
+						input.focus();
+						claimBtn.disabled = false;
+						return;
+					}
+
+					if (!availability.data?.available) {
+						setFieldError(`@${check.normalized} is already taken.`);
+						input.focus();
+						claimBtn.disabled = false;
+						return;
+					}
+
+					const updateResult = await updateUser({
+						username: check.display,
+					});
+
+					if (updateResult.error) {
+						setFieldError(updateResult.error.message ?? 'Failed to save username.');
+						input.focus();
+						claimBtn.disabled = false;
+						return;
+					}
+
+					window.location.assign(buildProfilePath(check.normalized));
+				} catch {
+					setFieldError('Network error while saving username. Please try again.');
+					claimBtn.disabled = false;
+				}
+			});
+
+			signOutBtn?.addEventListener('click', async () => {
+				signOutBtn.disabled = true;
+				await signOut();
+				window.location.assign('/');
+			});
+		</script>
+	</body>
+</html>
