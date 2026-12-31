@@ -1,16 +1,159 @@
 ---
+import { env } from 'cloudflare:workers';
+import { getConfiguredOAuthProviders } from '../lib/env';
+
+export const prerender = false;
+
+const { user, session } = Astro.locals;
+const providers = getConfiguredOAuthProviders(env);
 ---
 
+<!doctype html>
 <html lang="en">
 	<head>
 		<meta charset="utf-8" />
 		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 		<link rel="icon" href="/favicon.ico" />
-		<meta name="viewport" content="width=device-width" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="generator" content={Astro.generator} />
-		<title>Astro</title>
+		<title>fesnuk</title>
 	</head>
 	<body>
-		<h1>Astro</h1>
+		<main>
+			<h1>fesnuk</h1>
+
+			{
+				user ? (
+					<section aria-labelledby="account-heading">
+						<h2 id="account-heading">Signed in</h2>
+						{user.image && (
+							<img
+								src={user.image}
+								alt=""
+								width="48"
+								height="48"
+								referrerpolicy="no-referrer"
+							/>
+						)}
+						<p>
+							<strong>{user.name}</strong> ({user.email})
+						</p>
+						{session && (
+							<p>
+								Session expires:{' '}
+								<time datetime={new Date(session.expiresAt).toISOString()}>
+									{new Date(session.expiresAt).toLocaleString()}
+								</time>
+							</p>
+						)}
+						<button id="sign-out-btn" type="button">
+							Sign out
+						</button>
+					</section>
+				) : (
+					<section aria-labelledby="signin-heading">
+						<h2 id="signin-heading">Sign in</h2>
+
+						<div>
+							<button
+								type="button"
+								data-oauth-provider="github"
+								aria-describedby={!providers.github ? 'github-hint' : undefined}
+								disabled={!providers.github}
+							>
+								Continue with GitHub
+							</button>
+							{!providers.github && (
+								<p id="github-hint">
+									Configure <code>GITHUB_CLIENT_ID</code> and{' '}
+									<code>GITHUB_CLIENT_SECRET</code> in <code>.env</code> to enable GitHub login.
+								</p>
+							)}
+						</div>
+
+						<div>
+							<button
+								type="button"
+								data-oauth-provider="google"
+								aria-describedby={!providers.google ? 'google-hint' : undefined}
+								disabled={!providers.google}
+							>
+								Continue with Google
+							</button>
+							{!providers.google && (
+								<p id="google-hint">
+									Google login placeholder — configure <code>GOOGLE_CLIENT_ID</code> and{' '}
+									<code>GOOGLE_CLIENT_SECRET</code> in <code>.env</code> when ready.
+								</p>
+							)}
+						</div>
+					</section>
+				)
+			}
+
+			<p id="auth-status" role="status" aria-live="polite" hidden></p>
+		</main>
+
+		<script>
+			import { signIn, signOut } from '../lib/auth-client';
+
+			const statusEl = document.getElementById('auth-status');
+			const oauthButtons = document.querySelectorAll<HTMLButtonElement>('[data-oauth-provider]');
+			const signOutButton = document.getElementById('sign-out-btn') as HTMLButtonElement | null;
+
+			function showError(message: string) {
+				if (!statusEl) return;
+				statusEl.textContent = message;
+				statusEl.hidden = false;
+			}
+
+			function setButtonsBusy(busy: boolean) {
+				for (const button of oauthButtons) {
+					if (busy) {
+						button.dataset.wasDisabled = String(button.disabled);
+						button.disabled = true;
+					} else if (button.dataset.wasDisabled !== 'true') {
+						button.disabled = false;
+					}
+				}
+				if (signOutButton) {
+					signOutButton.disabled = busy;
+				}
+			}
+
+			for (const button of oauthButtons) {
+				button.addEventListener('click', async () => {
+					const provider = button.dataset.oauthProvider;
+					if (provider !== 'github' && provider !== 'google') return;
+
+					if (statusEl) statusEl.hidden = true;
+					setButtonsBusy(true);
+
+					const { error } = await signIn.social({
+						provider,
+						callbackURL: '/',
+					});
+
+					if (error) {
+						showError(error.message ?? `Failed to start ${provider} sign-in.`);
+						setButtonsBusy(false);
+					}
+				});
+			}
+
+			signOutButton?.addEventListener('click', async () => {
+				if (statusEl) statusEl.hidden = true;
+				setButtonsBusy(true);
+
+				const { error } = await signOut();
+				if (error) {
+					showError(error.message ?? 'Failed to sign out.');
+					setButtonsBusy(false);
+					return;
+				}
+
+				window.location.reload();
+			});
+		</script>
 	</body>
 </html>
