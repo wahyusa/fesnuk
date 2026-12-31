@@ -9,11 +9,14 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "astro": "astro"
+    "astro": "astro",
+    "generate-types": "cf workers types"
   },
   "dependencies": {
+    "@astrojs/cloudflare": "^15.0.1",
     "astro": "^7.5.5",
     "better-auth": "^1.7.32",
+    "cf": "^1.4.0",
     "drizzle-orm": "^0.45.4"
   },
   "devDependencies": {
