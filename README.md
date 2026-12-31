@@ -60,6 +60,7 @@ Astro SSR application running on Cloudflare Workers with Cloudflare D1, Drizzle 
     ├── middleware.ts           # Per-request Better Auth setup & session hydration
     ├── db/
     │   ├── index.ts            # Request-scoped Drizzle D1 factory (createDb)
+    │   ├── local-d1.ts         # Deterministic local Miniflare D1 SQLite path helper
     │   └── schema/
     │       ├── auth.ts         # Better Auth SQLite tables & relations
     │       └── index.ts        # Schema barrel export
@@ -84,7 +85,9 @@ Astro SSR application running on Cloudflare Workers with Cloudflare D1, Drizzle 
 | `npm run db:migrate:local` | Apply pending migrations to local D1 state (`.cloudflare/state`) |
 | `npm run db:migrate:remote` | Apply pending migrations to remote D1 (`prod-fesnuk-db`) |
 | `npm run db:migrations:list` | List unapplied local D1 migrations |
-| `npm run db:studio` | Open Drizzle Studio |
+| `npm run db:studio` | Open Drizzle Studio connected to local D1 SQLite state |
+| `npm test` | Run Vitest unit and D1/Better Auth integration tests |
+| `npm run test:watch` | Run Vitest in watch mode |
 
 ## Database Schema Changes
 
