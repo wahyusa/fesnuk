@@ -8,6 +8,13 @@
       "when": 1798722967327,
       "tag": "0000_worried_vivisector",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1798726533578,
+      "tag": "0001_soft_caretaker",
+      "breakpoints": true
     }
   ]
 }

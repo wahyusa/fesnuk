@@ -9,11 +9,23 @@ export const user = sqliteTable('user', {
 	email: text('email').notNull().unique(),
 	emailVerified: integer('email_verified', { mode: 'boolean' }).default(false).notNull(),
 	image: text('image'),
+	username: text('username').unique(),
+	displayUsername: text('display_username'),
+	userNumber: integer('user_number').unique(),
 	createdAt: integer('created_at', { mode: 'timestamp_ms' }).default(nowMs).notNull(),
 	updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
 		.default(nowMs)
 		.$onUpdate(() => new Date())
 		.notNull(),
+});
+
+/**
+ * Monotonic sequence allocator for public user numbers (`#1`, `#2`, ...).
+ * Backed by SQLite `AUTOINCREMENT` so deleted accounts never cause numbers to be reused.
+ */
+export const userNumberSeq = sqliteTable('user_number_seq', {
+	number: integer('number').primaryKey({ autoIncrement: true }),
+	allocatedAt: integer('allocated_at', { mode: 'timestamp_ms' }).default(nowMs).notNull(),
 });
 
 export const session = sqliteTable(
