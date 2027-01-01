@@ -2,7 +2,13 @@ import { APIError, betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { username } from 'better-auth/plugins/username';
 import { createDb, schema } from '../db/index';
+import {
+	buildPasswordResetEmail,
+	buildVerificationEmail,
+	sendTransactionalEmail,
+} from './email';
 import { resolveAuthEnv } from './env';
+import { hashWorkerPassword, verifyWorkerPassword } from './password';
 import {
 	isMatchingDisplayUsername,
 	isValidUsername,
@@ -11,13 +17,24 @@ import {
 	normalizeUsername,
 } from './username';
 
+export const MIN_PASSWORD_LENGTH = 8;
+export const MAX_PASSWORD_LENGTH = 128;
+
+export interface CreateAuthOptions {
+	emailFetcher?: typeof fetch;
+}
+
 /**
  * Creates a request-scoped Better Auth instance bound to Cloudflare D1 and Worker secrets.
  *
  * Keep instantiation per-request rather than module-global so D1 bindings and
  * `ExecutionContext.waitUntil` remain tied to the active Cloudflare Workers request.
  */
-export function createAuth(runtimeEnv: Env, cfContext?: ExecutionContext) {
+export function createAuth(
+	runtimeEnv: Env,
+	cfContext?: ExecutionContext,
+	options?: CreateAuthOptions,
+) {
 	const authEnv = resolveAuthEnv(runtimeEnv);
 	const db = createDb(runtimeEnv.DB);
 
@@ -29,6 +46,39 @@ export function createAuth(runtimeEnv: Env, cfContext?: ExecutionContext) {
 			provider: 'sqlite',
 			schema,
 		}),
+		emailAndPassword: {
+			enabled: true,
+			requireEmailVerification: true,
+			minPasswordLength: MIN_PASSWORD_LENGTH,
+			maxPasswordLength: MAX_PASSWORD_LENGTH,
+			revokeSessionsOnPasswordReset: true,
+			password: {
+				hash: hashWorkerPassword,
+				verify: verifyWorkerPassword,
+			},
+			async sendResetPassword({ user, url }) {
+				const message = buildPasswordResetEmail({
+					recipientEmail: user.email,
+					recipientName: user.name,
+					resetUrl: url,
+				});
+				await sendTransactionalEmail(message, authEnv.email, options?.emailFetcher);
+			},
+		},
+		emailVerification: {
+			sendOnSignUp: true,
+			sendOnSignIn: true,
+			autoSignInAfterVerification: true,
+			expiresIn: 3600,
+			async sendVerificationEmail({ user, url }) {
+				const message = buildVerificationEmail({
+					recipientEmail: user.email,
+					recipientName: user.name,
+					verifyUrl: url,
+				});
+				await sendTransactionalEmail(message, authEnv.email, options?.emailFetcher);
+			},
+		},
 		user: {
 			additionalFields: {
 				// Sequential public user badge (`#1`, `#2`, ...). `input: false` prevents client spoofing.
