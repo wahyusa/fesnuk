@@ -63,13 +63,16 @@ Astro SSR application running on Cloudflare Workers with Cloudflare D1, Drizzle 
     │   ├── index.ts            # Request-scoped Drizzle D1 factory (createDb)
     │   ├── local-d1.ts         # Deterministic local Miniflare D1 SQLite path helper
     │   └── schema/
-    │       ├── auth.ts         # Better Auth SQLite tables & relations
+    │       ├── auth.ts         # Better Auth SQLite tables, role, & user_number_seq
+    │       ├── badges.ts       # User badge ownership table & relations
     │       └── index.ts        # Schema barrel export
     ├── lib/
     │   ├── env.ts              # Runtime env, OAuth, and email config validation
     │   ├── email.ts            # Provider-agnostic Resend email sender & templates
     │   ├── password.ts         # Workers-safe Web Crypto PBKDF2 password hasher
     │   ├── set-password.ts     # Same-origin CSRF-checked set-password handler
+    │   ├── badges.ts           # Typed badge catalog & Early Supporter (#1..#50) rules
+    │   ├── badge-awards.ts     # Idempotent D1 badge granting, listing, & admin guard
     │   ├── auth.ts             # Request-scoped Better Auth factory (createAuth)
     │   ├── auth-client.ts      # Browser auth client (signIn, signUp, resetPassword, etc.)
     │   ├── username.ts         # @username validation, reserved handles, and /@username path helper
