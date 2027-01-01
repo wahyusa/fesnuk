@@ -25,6 +25,9 @@ export default defineConfig({
 			EMAIL_REPLY_TO: bindings.secret(),
 			MIDTRANS_SERVER_KEY: bindings.secret(),
 			MIDTRANS_IS_PRODUCTION: bindings.secret(),
+			TURNSTILE_SITE_KEY: bindings.secret(),
+			TURNSTILE_SECRET: bindings.secret(),
+			TURNSTILE_HOSTNAMES: bindings.secret(),
 		},
 		observability: {
 			enabled: true,

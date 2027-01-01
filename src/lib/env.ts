@@ -2,6 +2,7 @@ const MIN_SECRET_LENGTH = 32;
 const EXAMPLE_SECRET_PLACEHOLDER = 'replace-with-at-least-32-chars-random-secret';
 const DEFAULT_EMAIL_FROM = 'fesnuk <noreply@fesn.uk>';
 const DEFAULT_EMAIL_REPLY_TO = 'support@fesn.uk';
+export const DEFAULT_TURNSTILE_SITE_KEY = '0x4AAAAAAHMaAA2R53JlCjF3';
 
 export interface OAuthProviderCredentials {
 	clientId: string;
@@ -18,6 +19,12 @@ export interface EmailDeliveryConfig {
 export interface MidtransPaymentConfig {
 	serverKey: string;
 	isProduction: boolean;
+}
+
+export interface TurnstileConfig {
+	siteKey: string;
+	secretKey: string;
+	expectedHostnames: ReadonlySet<string>;
 }
 
 export interface ResolvedAuthEnv {
@@ -197,4 +204,70 @@ export function isPaymentGatewayConfigured(
 	runtimeEnv: Pick<Env, 'MIDTRANS_SERVER_KEY' | 'MIDTRANS_IS_PRODUCTION'>,
 ): boolean {
 	return resolveMidtransConfig(runtimeEnv) !== null;
+}
+
+/**
+ * Resolves Cloudflare Turnstile widget & canonical siteverify configuration.
+ * Returns `null` when `TURNSTILE_SECRET` is omitted or left as a `placeholder_*`
+ * so widget rendering and server-side siteverify enable/disable atomically together.
+ */
+export function resolveTurnstileConfig(
+	runtimeEnv: Pick<
+		Env,
+		| 'BETTER_AUTH_URL'
+		| 'TURNSTILE_SITE_KEY'
+		| 'TURNSTILE_SECRET'
+		| 'TURNSTILE_HOSTNAMES'
+	>,
+): TurnstileConfig | null {
+	if (isPlaceholderOrEmpty(runtimeEnv.TURNSTILE_SECRET)) {
+		return null;
+	}
+
+	const baseURL = resolveBaseUrl(runtimeEnv.BETTER_AUTH_URL);
+	const isLocal = isLocalhostUrl(baseURL);
+	const secretKey = runtimeEnv.TURNSTILE_SECRET.trim();
+	const rawSiteKey = runtimeEnv.TURNSTILE_SITE_KEY?.trim() ?? '';
+	const siteKey = isPlaceholderOrEmpty(rawSiteKey)
+		? DEFAULT_TURNSTILE_SITE_KEY
+		: rawSiteKey;
+
+	const rawHostnames = isPlaceholderOrEmpty(runtimeEnv.TURNSTILE_HOSTNAMES)
+		? ''
+		: (runtimeEnv.TURNSTILE_HOSTNAMES?.trim() ?? '');
+
+	const parsedHostnames = rawHostnames
+		? rawHostnames
+				.split(',')
+				.map((hostname) => hostname.trim().toLowerCase())
+				.filter(Boolean)
+		: isLocal
+			? ['localhost', '127.0.0.1']
+			: [new URL(baseURL).hostname.toLowerCase()];
+
+	if (parsedHostnames.length === 0) {
+		throw new Error(
+			'Invalid TURNSTILE_HOSTNAMES: provide at least one expected frontend hostname.',
+		);
+	}
+
+	if (
+		!isLocal &&
+		parsedHostnames.some(
+			(hostname) =>
+				hostname === 'localhost' ||
+				hostname === '127.0.0.1' ||
+				hostname === '::1',
+		)
+	) {
+		throw new Error(
+			'Invalid TURNSTILE_HOSTNAMES: production deployments must not allow localhost or 127.0.0.1.',
+		);
+	}
+
+	return {
+		siteKey,
+		secretKey,
+		expectedHostnames: new Set(parsedHostnames),
+	};
 }

@@ -2,11 +2,12 @@
 import { env } from 'cloudflare:workers';
 import SiteFooter from '../components/SiteFooter.astro';
 import { isAdminUser } from '../lib/badge-awards';
-import { getConfiguredOAuthProviders } from '../lib/env';
+import { getConfiguredOAuthProviders, resolveTurnstileConfig } from '../lib/env';
 import { buildProfilePath } from '../lib/username';
 
 const { user, session } = Astro.locals;
 const providers = getConfiguredOAuthProviders(env);
+const turnstile = resolveTurnstileConfig(env);
 const profilePath = user?.username ? buildProfilePath(user.username) : null;
 
 const callbackError = Astro.url.searchParams.get('error');
@@ -18,7 +19,7 @@ const callbackError = Astro.url.searchParams.get('error');
 		<meta charset="utf-8" />
 		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 		<link rel="icon" href="/favicon.ico" />
-		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 		<meta name="generator" content={Astro.generator} />
 		<title>fesnuk</title>
 	</head>
@@ -33,7 +34,7 @@ const callbackError = Astro.url.searchParams.get('error');
 				callbackError && (
 					<p role="alert">
 						Sign-in error: <code>{callbackError}</code>. New accounts must register with
-						GitHub first; Google and password login only work after binding them in
+						GitHub first; Google and password sign-in only work after binding them in
 						Account settings.
 					</p>
 				)
@@ -83,49 +84,84 @@ const callbackError = Astro.url.searchParams.get('error');
 					</section>
 				) : (
 					<>
-						<section aria-labelledby="github-gate-heading">
-							<h2 id="github-gate-heading">Register or sign in</h2>
-							<p>New accounts require GitHub. Returning users can sign in with GitHub or any method linked in Account settings.</p>
+						<section aria-labelledby="register-heading">
+							<h2 id="register-heading">Register</h2>
+							<p>New accounts register exclusively with GitHub.</p>
 
-							<div>
+							{turnstile && (
+								<div
+									id="register-turnstile"
+									data-sitekey={turnstile.siteKey}
+									data-action="register"
+								></div>
+							)}
+
+							<p>
 								<button
 									type="button"
 									data-oauth-provider="github"
+									data-oauth-surface="register"
 									aria-describedby={!providers.github ? 'github-hint' : undefined}
 									disabled={!providers.github}
 								>
-									Continue with GitHub
+									Register with GitHub
 								</button>
-								{!providers.github && (
-									<p id="github-hint">
-										Configure <code>GITHUB_CLIENT_ID</code> and{' '}
-										<code>GITHUB_CLIENT_SECRET</code> in <code>.env</code> to enable GitHub login.
-									</p>
-								)}
-							</div>
+							</p>
+							{!providers.github && (
+								<p id="github-hint">
+									Configure <code>GITHUB_CLIENT_ID</code> and{' '}
+									<code>GITHUB_CLIENT_SECRET</code> in <code>.env</code> to enable GitHub
+									registration.
+								</p>
+							)}
+						</section>
 
-							<div>
+						<section aria-labelledby="signin-heading">
+							<h2 id="signin-heading">Sign in</h2>
+							<p>
+								Returning members can sign in with GitHub, a linked Google (Gmail)
+								account, or email / <code>@username</code> and password.
+							</p>
+
+							{turnstile && (
+								<div
+									id="login-turnstile"
+									data-sitekey={turnstile.siteKey}
+									data-action="login"
+								></div>
+							)}
+
+							<p>
+								<button
+									type="button"
+									data-oauth-provider="github"
+									data-oauth-surface="login"
+									disabled={!providers.github}
+								>
+									Sign in with GitHub
+								</button>{' '}
 								<button
 									type="button"
 									data-oauth-provider="google"
-									aria-describedby="google-hint"
+									data-oauth-surface="login"
+									aria-describedby="google-login-hint"
 									disabled={!providers.google}
 								>
-									Continue with Google
+									Sign in with Gmail / Google
 								</button>
-								<p id="google-hint">
-									{providers.google
-										? 'For existing accounts that linked Google in Account settings.'
-										: 'Google login placeholder — configure GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env when ready.'}
-								</p>
-							</div>
-						</section>
+							</p>
+							<p id="google-login-hint">
+								{providers.google
+									? 'Gmail / Google login is available for existing accounts that bound Google in Account settings.'
+									: 'Gmail / Google login placeholder — configure GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env when ready.'}
+							</p>
 
-						<section aria-labelledby="email-signin-heading">
-							<h2 id="email-signin-heading">Sign in with email or @username</h2>
-							<p>Available after setting a password in Account settings.</p>
-
-							<form id="email-signin-form" aria-labelledby="email-signin-heading" method="post" novalidate>
+							<form
+								id="email-signin-form"
+								aria-labelledby="signin-heading"
+								method="post"
+								novalidate
+							>
 								<div>
 									<label for="signin-identifier">Email or @username *</label>
 									<input
@@ -171,16 +207,75 @@ const callbackError = Astro.url.searchParams.get('error');
 		<script>
 			import { signIn, signOut } from '../lib/auth-client';
 
-			const statusEl = document.getElementById('auth-status');
-			const oauthButtons = document.querySelectorAll<HTMLButtonElement>('[data-oauth-provider]');
-			const signOutButton = document.getElementById('sign-out-btn') as HTMLButtonElement | null;
+			type TurnstileApi = {
+				render: (
+					container: HTMLElement,
+					options: { sitekey: string; action: string },
+				) => string;
+				getResponse: (widgetId: string) => string | undefined;
+				reset: (widgetId: string) => void;
+			};
 
-			const signInForm = document.getElementById('email-signin-form') as HTMLFormElement | null;
+			const turnstileWindow = window as Window & { turnstile?: TurnstileApi };
+			const registerContainer = document.getElementById(
+				'register-turnstile',
+			) as HTMLElement | null;
+			const loginContainer = document.getElementById(
+				'login-turnstile',
+			) as HTMLElement | null;
+
+			let registerWidgetId: string | undefined;
+			let loginWidgetId: string | undefined;
+
+			function renderTurnstileWidgets() {
+				if (!turnstileWindow.turnstile) return;
+				if (registerContainer && registerWidgetId === undefined) {
+					registerWidgetId = turnstileWindow.turnstile.render(registerContainer, {
+						sitekey: registerContainer.dataset.sitekey!,
+						action: registerContainer.dataset.action ?? 'register',
+					});
+				}
+				if (loginContainer && loginWidgetId === undefined) {
+					loginWidgetId = turnstileWindow.turnstile.render(loginContainer, {
+						sitekey: loginContainer.dataset.sitekey!,
+						action: loginContainer.dataset.action ?? 'login',
+					});
+				}
+			}
+
+			if (registerContainer || loginContainer) {
+				if (turnstileWindow.turnstile) {
+					renderTurnstileWidgets();
+				} else {
+					const script = document.createElement('script');
+					script.src =
+						'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+					script.async = true;
+					script.addEventListener('load', renderTurnstileWidgets, { once: true });
+					document.head.appendChild(script);
+				}
+			}
+
+			const statusEl = document.getElementById('auth-status');
+			const oauthButtons = document.querySelectorAll<HTMLButtonElement>(
+				'[data-oauth-provider]',
+			);
+			const signOutButton = document.getElementById(
+				'sign-out-btn',
+			) as HTMLButtonElement | null;
+
+			const signInForm = document.getElementById(
+				'email-signin-form',
+			) as HTMLFormElement | null;
 			const signInIdentifier = document.getElementById(
 				'signin-identifier',
 			) as HTMLInputElement | null;
-			const signInPassword = document.getElementById('signin-password') as HTMLInputElement | null;
-			const signInBtn = document.getElementById('email-signin-btn') as HTMLButtonElement | null;
+			const signInPassword = document.getElementById(
+				'signin-password',
+			) as HTMLInputElement | null;
+			const signInBtn = document.getElementById(
+				'email-signin-btn',
+			) as HTMLButtonElement | null;
 
 			function showStatus(message: string) {
 				if (!statusEl) return;
@@ -207,22 +302,75 @@ const callbackError = Astro.url.searchParams.get('error');
 				if (signInBtn) signInBtn.disabled = busy;
 			}
 
+			function resolveTurnstileHeaders(
+				surface: 'register' | 'login',
+			): Record<string, string> | null {
+				const container =
+					surface === 'register' ? registerContainer : loginContainer;
+				const widgetId =
+					surface === 'register' ? registerWidgetId : loginWidgetId;
+
+				if (!container) {
+					return { 'x-turnstile-surface': surface };
+				}
+
+				const token =
+					widgetId !== undefined
+						? turnstileWindow.turnstile?.getResponse(widgetId)
+						: undefined;
+
+				if (!token) {
+					showStatus(
+						'Please complete the Cloudflare Turnstile verification check before continuing.',
+					);
+					return null;
+				}
+
+				return {
+					'x-captcha-response': token,
+					'x-turnstile-surface': surface,
+				};
+			}
+
+			function resetTurnstileSurface(surface: 'register' | 'login') {
+				const widgetId =
+					surface === 'register' ? registerWidgetId : loginWidgetId;
+				if (widgetId !== undefined) {
+					turnstileWindow.turnstile?.reset(widgetId);
+				}
+			}
+
 			for (const button of oauthButtons) {
 				button.addEventListener('click', async () => {
 					const provider = button.dataset.oauthProvider;
 					if (provider !== 'github' && provider !== 'google') return;
 
+					const surface =
+						button.dataset.oauthSurface === 'register' ? 'register' : 'login';
+					const captchaHeaders = resolveTurnstileHeaders(surface);
+					if (!captchaHeaders) return;
+
 					clearStatus();
 					setButtonsBusy(true);
 
-					const { error } = await signIn.social({
-						provider,
-						callbackURL: '/',
-						errorCallbackURL: '/',
-					});
+					try {
+						const { error } = await signIn.social({
+							provider,
+							callbackURL: '/',
+							errorCallbackURL: '/',
+							fetchOptions: {
+								headers: captchaHeaders,
+							},
+						});
 
-					if (error) {
-						showStatus(error.message ?? `Failed to start ${provider} sign-in.`);
+						if (error) {
+							showStatus(error.message ?? `Failed to start ${provider} sign-in.`);
+							resetTurnstileSurface(surface);
+							setButtonsBusy(false);
+						}
+					} catch {
+						showStatus(`Network error while starting ${provider} sign-in.`);
+						resetTurnstileSurface(surface);
 						setButtonsBusy(false);
 					}
 				});
@@ -241,29 +389,42 @@ const callbackError = Astro.url.searchParams.get('error');
 					return;
 				}
 
+				const captchaHeaders = resolveTurnstileHeaders('login');
+				if (!captchaHeaders) return;
+
 				clearStatus();
 				setButtonsBusy(true);
 
-				const isEmail = rawIdentifier.includes('@') && !rawIdentifier.startsWith('@');
-				const result = isEmail
-					? await signIn.email({
-							email: rawIdentifier,
-							password,
-							callbackURL: '/',
-						})
-					: await signIn.username({
-							username: rawIdentifier.replace(/^@/, ''),
-							password,
-							callbackURL: '/',
-						});
+				try {
+					const isEmail =
+						rawIdentifier.includes('@') && !rawIdentifier.startsWith('@');
+					const result = isEmail
+						? await signIn.email({
+								email: rawIdentifier,
+								password,
+								callbackURL: '/',
+								fetchOptions: { headers: captchaHeaders },
+							})
+						: await signIn.username({
+								username: rawIdentifier.replace(/^@/, ''),
+								password,
+								callbackURL: '/',
+								fetchOptions: { headers: captchaHeaders },
+							});
 
-				if (result.error) {
-					showStatus(result.error.message ?? 'Invalid credentials.');
+					if (result.error) {
+						showStatus(result.error.message ?? 'Invalid credentials.');
+						resetTurnstileSurface('login');
+						setButtonsBusy(false);
+						return;
+					}
+
+					window.location.assign('/');
+				} catch {
+					showStatus('Network error while signing in. Please try again.');
+					resetTurnstileSurface('login');
 					setButtonsBusy(false);
-					return;
 				}
-
-				window.location.assign('/');
 			});
 
 			signOutButton?.addEventListener('click', async () => {

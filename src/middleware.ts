@@ -5,6 +5,7 @@ import {
 	resolvePercentEncodedProfileRedirect,
 	shouldRedirectToOnboarding,
 } from './lib/routing';
+import { applySecurityHeaders } from './lib/security-headers';
 
 const AUTH_API_PREFIX = '/api/auth';
 
@@ -16,7 +17,10 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
 	const canonicalProfileRedirect = resolvePercentEncodedProfileRedirect(context.url);
 	if (canonicalProfileRedirect) {
-		return context.redirect(canonicalProfileRedirect, 301);
+		return applySecurityHeaders(
+			context.redirect(canonicalProfileRedirect, 301),
+			context.url,
+		);
 	}
 
 	const auth = createAuth(env, context.locals.cfContext);
@@ -30,7 +34,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
 	// Better Auth handles its own endpoints directly; skip redundant session resolution there.
 	if (isAuthApiRoute) {
-		return next();
+		return applySecurityHeaders(await next(), context.url);
 	}
 
 	// Only query session state when the incoming request carries cookies.
@@ -53,8 +57,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
 			username: context.locals.user?.username,
 		})
 	) {
-		return context.redirect('/onboarding', 302);
+		return applySecurityHeaders(
+			context.redirect('/onboarding', 302),
+			context.url,
+		);
 	}
 
-	return next();
+	return applySecurityHeaders(await next(), context.url);
 });
