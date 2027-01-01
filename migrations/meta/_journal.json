@@ -29,6 +29,13 @@
       "when": 1798788346904,
       "tag": "0003_far_vance_astro",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1798802867923,
+      "tag": "0004_new_exodus",
+      "breakpoints": true
     }
   ]
 }

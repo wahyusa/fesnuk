@@ -59,6 +59,46 @@ export const courseEnrollment = sqliteTable(
 	],
 );
 
+export const courseLessonProgress = sqliteTable(
+	'course_lesson_progress',
+	{
+		id: text('id').primaryKey(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		courseSlug: text('course_slug').notNull(),
+		lessonId: text('lesson_id').notNull(),
+		completedAt: integer('completed_at', { mode: 'timestamp_ms' }).default(nowMs).notNull(),
+	},
+	(table) => [
+		uniqueIndex('course_lesson_progress_user_course_lesson_uidx').on(
+			table.userId,
+			table.courseSlug,
+			table.lessonId,
+		),
+		index('course_lesson_progress_user_course_idx').on(table.userId, table.courseSlug),
+	],
+);
+
+export const courseCertificate = sqliteTable(
+	'course_certificate',
+	{
+		id: text('id').primaryKey(),
+		code: text('code').notNull().unique(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		courseSlug: text('course_slug').notNull(),
+		issuedAt: integer('issued_at', { mode: 'timestamp_ms' }).default(nowMs).notNull(),
+		certifiedVersion: integer('certified_version').notNull(),
+		patchedAt: integer('patched_at', { mode: 'timestamp_ms' }),
+	},
+	(table) => [
+		uniqueIndex('course_certificate_user_slug_uidx').on(table.userId, table.courseSlug),
+		index('course_certificate_user_idx').on(table.userId),
+	],
+);
+
 export const courseOrderRelations = relations(courseOrder, ({ one }) => ({
 	user: one(user, {
 		fields: [courseOrder.userId],
@@ -74,5 +114,19 @@ export const courseEnrollmentRelations = relations(courseEnrollment, ({ one }) =
 	order: one(courseOrder, {
 		fields: [courseEnrollment.orderId],
 		references: [courseOrder.id],
+	}),
+}));
+
+export const courseLessonProgressRelations = relations(courseLessonProgress, ({ one }) => ({
+	user: one(user, {
+		fields: [courseLessonProgress.userId],
+		references: [user.id],
+	}),
+}));
+
+export const courseCertificateRelations = relations(courseCertificate, ({ one }) => ({
+	user: one(user, {
+		fields: [courseCertificate.userId],
+		references: [user.id],
 	}),
 }));
