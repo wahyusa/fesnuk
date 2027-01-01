@@ -67,7 +67,7 @@ Astro SSR application running on Cloudflare Workers with Cloudflare D1, Drizzle 
     │   └── schema/
     │       ├── auth.ts         # Better Auth SQLite tables, role, & user_number_seq
     │       ├── badges.ts       # User badge ownership table & relations
-    │       ├── courses.ts      # Course orders & enrollments tables
+    │       ├── courses.ts      # Course orders, enrollments, lesson progress, & certificates tables
     │       └── index.ts        # Schema barrel export
     ├── lib/
     │   ├── env.ts              # Runtime env, OAuth, and email config validation
@@ -78,6 +78,8 @@ Astro SSR application running on Cloudflare Workers with Cloudflare D1, Drizzle 
     │   ├── badge-awards.ts     # Idempotent D1 badge granting, listing, & admin guard
     │   ├── courses.ts          # Course Zod schema, syllabus redaction, & 69-sales/90-days unlock engine
     │   ├── course-stats.ts     # Grouped D1 course sales, enrolled, & finished roster queries
+    │   ├── certificates.ts     # Certificate code generator (FSK-XXXX-XXXX) & version/patch evaluator
+    │   ├── course-progress.ts  # Free-unlock enrollment, lesson completion, & certificate issuance/patching
     │   ├── auth.ts             # Request-scoped Better Auth factory (createAuth)
     │   ├── auth-client.ts      # Browser auth client (signIn, signOut, resetPassword, etc.)
     │   ├── username.ts         # @username validation, reserved handles, and /@username path helper
@@ -86,11 +88,13 @@ Astro SSR application running on Cloudflare Workers with Cloudflare D1, Drizzle 
         ├── index.astro         # GitHub registration/sign-in & linked Google/Password login page
         ├── courses/
         │   ├── index.astro     # Course catalog & community unlock progress
-        │   └── [slug].astro    # Course syllabus, teaser, unlock counter, & member rosters
+        │   └── [slug].astro    # Course syllabus, lesson progress, certificate patcher, & rosters
+        ├── cert/[code].astro   # Public lifetime certificate verification page (/cert/FSK-XXXX-XXXX)
         ├── reset-password.astro # Password reset request & confirmation page
         ├── onboarding.astro    # Post-auth @username claim page
         ├── settings.astro      # Handle, Set/Change Password, connected accounts, & Delete Account
-        ├── @[username].astro   # Public user profile page (/@username, User #N badge)
+        ├── @[username].astro   # Public user profile page (/@username, User #N, badges, certificates)
+        ├── api/courses/[slug]/ # Enroll, lesson progress, & certificate patch POST endpoints
         ├── api/account/set-password.ts # Authenticated server-only set-password route
         └── api/auth/[...all].ts # Better Auth catch-all HTTP handler (/api/auth/*)
 ```
