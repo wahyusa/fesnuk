@@ -3,6 +3,7 @@ import { getEntry, render } from 'astro:content';
 import { env } from 'cloudflare:workers';
 import { createDb } from '../../db/index';
 import { isAdminUser } from '../../lib/badge-awards';
+import { getViewerCourseLearningState } from '../../lib/course-progress';
 import { getCourseDetailStats } from '../../lib/course-stats';
 import {
 	type CourseLesson,
@@ -44,7 +45,21 @@ const unlock =
 			})
 		: null;
 
-const viewerHasAccess = Boolean(stats?.viewerEnrollment) || isAdmin;
+const isEnrolled = Boolean(stats?.viewerEnrollment);
+const learning =
+	entry && isVisible && viewer && isEnrolled
+		? await getViewerCourseLearningState(db, {
+				userId: viewer.id,
+				courseSlug: entry.id,
+				course: entry.data,
+			})
+		: null;
+const completedLessonSet = new Set(learning?.completedLessonIds ?? []);
+
+const viewerHasAccess = isEnrolled || isAdmin;
+const canSelfEnrollNow = Boolean(
+	viewer && !isEnrolled && unlock && (unlock.isFreeUnlocked || isAdmin),
+);
 const visibleSyllabus: Array<CourseLesson | PublicCourseLesson> =
 	entry && isVisible
 		? viewerHasAccess
@@ -68,7 +83,7 @@ const pageTitle =
 		<meta charset="utf-8" />
 		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 		<link rel="icon" href="/favicon.ico" />
-		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 		<meta name="generator" content={Astro.generator} />
 		<title>{pageTitle}</title>
 	</head>
@@ -82,7 +97,11 @@ const pageTitle =
 
 			{
 				entry && isVisible && stats && unlock ? (
-					<article aria-labelledby="course-heading">
+					<article
+						id="course-root"
+						data-course-slug={entry.id}
+						aria-labelledby="course-heading"
+					>
 						<header>
 							{entry.data.status === 'draft' && (
 								<p role="status">
@@ -128,8 +147,10 @@ const pageTitle =
 							)}
 						</header>
 
-						<section aria-labelledby="unlock-heading">
-							<h2 id="unlock-heading">Pricing &amp; community unlock</h2>
+						<p id="course-action-error" role="alert" hidden></p>
+
+						<section>
+							<h2>Pricing &amp; community unlock</h2>
 							<p>
 								Price:{' '}
 								<strong>
@@ -183,36 +204,201 @@ const pageTitle =
 							<p>
 								Access status:{' '}
 								{stats.viewerEnrollment ? (
-									<strong>Enrolled ({stats.viewerEnrollment.source})</strong>
+									<>
+										<strong>Enrolled ({stats.viewerEnrollment.source})</strong>
+										{stats.viewerEnrollment.completedAt && (
+											<>
+												{' '}
+												· Graduated{' '}
+												<time
+													datetime={stats.viewerEnrollment.completedAt.toISOString()}
+												>
+													{stats.viewerEnrollment.completedAt.toLocaleDateString(
+														'en-US',
+														{
+															year: 'numeric',
+															month: 'short',
+															day: 'numeric',
+														},
+													)}
+												</time>
+											</>
+										)}
+									</>
 								) : isAdmin ? (
 									<strong>Admin preview access</strong>
 								) : viewer ? (
-									<span>Not enrolled yet</span>
+									<span>
+										Not enrolled yet
+										{!unlock.isFreeUnlocked && (
+											<>
+												{' '}
+												— Purchase for{' '}
+												<strong>
+													{formatIdr(entry.data.pricing.amountIdr)}
+												</strong>{' '}
+												via QRIS (checkout coming soon)
+											</>
+										)}
+									</span>
 								) : (
 									<a href="/">Sign in with GitHub to enroll</a>
 								)}
 							</p>
+
+							{canSelfEnrollNow && (
+								<p>
+									<button id="enroll-course-btn" type="button">
+										{unlock.isFreeUnlocked
+											? 'Enroll for free'
+											: 'Enroll (Admin preview)'}
+									</button>
+								</p>
+							)}
 						</section>
 
+						{learning && (
+							<section>
+								<h2>Your progress &amp; lifetime certificate</h2>
+								<div>
+									<label for="lesson-completion-progress">
+										Completed lessons:{' '}
+										{learning.evaluation.completedLessonsCount} /{' '}
+										{learning.evaluation.totalLessons}
+									</label>{' '}
+									<progress
+										id="lesson-completion-progress"
+										value={learning.evaluation.completedLessonsCount}
+										max={Math.max(learning.evaluation.totalLessons, 1)}
+									>
+										{learning.evaluation.completedLessonsCount} /{' '}
+										{learning.evaluation.totalLessons}
+									</progress>
+								</div>
+
+								{learning.evaluation.certificateStatus === 'not_issued' && (
+									<p>
+										Mark all {learning.evaluation.totalLessons} lessons complete
+										below to automatically earn your lifetime certificate of
+										completion.
+									</p>
+								)}
+
+								{learning.evaluation.certificateStatus === 'up_to_date' &&
+									learning.certificate && (
+										<p>
+											Lifetime certificate:{' '}
+											<a href={`/cert/${learning.certificate.code}`}>
+												<code>{learning.certificate.code}</code>
+											</a>{' '}
+											— valid for life on Curriculum{' '}
+											<strong>v{learning.certificate.certifiedVersion}</strong>
+											{learning.certificate.patchedAt ? ' (patched)' : ''}.
+										</p>
+									)}
+
+								{learning.evaluation.certificateStatus ===
+									'outdated_needs_lessons' &&
+									learning.certificate && (
+										<>
+											<p>
+												Lifetime certificate:{' '}
+												<a href={`/cert/${learning.certificate.code}`}>
+													<code>{learning.certificate.code}</code>
+												</a>{' '}
+												— remains <strong>valid for life</strong> on
+												Curriculum{' '}
+												<strong>
+													v{learning.certificate.certifiedVersion}
+												</strong>
+												.
+											</p>
+											<p>
+												<strong>
+													New material added (Curriculum v
+													{entry.data.contentVersion}):
+												</strong>{' '}
+												Watch and complete the new lesson(s) (
+												{learning.evaluation.newLessonsSinceCertified
+													.map((lesson) => lesson.title)
+													.join(', ')}
+												) to patch your certificate to{' '}
+												<strong>v{entry.data.contentVersion}</strong>.
+											</p>
+										</>
+									)}
+
+								{learning.evaluation.certificateStatus === 'ready_to_patch' &&
+									learning.certificate && (
+										<>
+											<p>
+												Lifetime certificate:{' '}
+												<a href={`/cert/${learning.certificate.code}`}>
+													<code>{learning.certificate.code}</code>
+												</a>{' '}
+												(currently Curriculum{' '}
+												<strong>
+													v{learning.certificate.certifiedVersion}
+												</strong>
+												). You have completed all Curriculum{' '}
+												<strong>v{entry.data.contentVersion}</strong>{' '}
+												lessons!
+											</p>
+											<p>
+												<button id="patch-cert-btn" type="button">
+													Patch certificate to v{entry.data.contentVersion}
+												</button>
+											</p>
+										</>
+									)}
+							</section>
+						)}
+
 						{Content && (
-							<section aria-label="Course overview">
+							<section>
 								<Content />
 							</section>
 						)}
 
-						<section aria-labelledby="syllabus-heading">
-							<h2 id="syllabus-heading">Syllabus</h2>
+						<section>
+							<h2>Syllabus</h2>
 							<ol>
 								{visibleSyllabus.map((lesson) => (
 									<li>
-										<p>
-											<code>[{lesson.timestamp}]</code>{' '}
-											<strong>{lesson.title}</strong> (
-											{formatDurationSeconds(lesson.durationSec)})
-											{lesson.addedInVersion > 1 && (
-												<> · <em>Added in v{lesson.addedInVersion}</em></>
-											)}
-										</p>
+										{isEnrolled ? (
+											<p>
+												<input
+													type="checkbox"
+													id={`lesson-check-${lesson.id}`}
+													class="lesson-progress-checkbox"
+													data-lesson-id={lesson.id}
+													checked={completedLessonSet.has(lesson.id)}
+												/>{' '}
+												<label for={`lesson-check-${lesson.id}`}>
+													<code>[{lesson.timestamp}]</code>{' '}
+													<strong>{lesson.title}</strong> (
+													{formatDurationSeconds(lesson.durationSec)})
+												</label>
+												{lesson.addedInVersion > 1 && (
+													<>
+														{' '}
+														· <em>Added in v{lesson.addedInVersion}</em>
+													</>
+												)}
+											</p>
+										) : (
+											<p>
+												<code>[{lesson.timestamp}]</code>{' '}
+												<strong>{lesson.title}</strong> (
+												{formatDurationSeconds(lesson.durationSec)})
+												{lesson.addedInVersion > 1 && (
+													<>
+														{' '}
+														· <em>Added in v{lesson.addedInVersion}</em>
+													</>
+												)}
+											</p>
+										)}
 										{lesson.summary && <p>{lesson.summary}</p>}
 										{'videoRef' in lesson && lesson.videoRef && (
 											<p>
@@ -224,8 +410,8 @@ const pageTitle =
 							</ol>
 						</section>
 
-						<section aria-labelledby="members-heading">
-							<h2 id="members-heading">Community roster</h2>
+						<section>
+							<h2>Community roster</h2>
 
 							<h3>Enrolled members ({stats.enrolledCount})</h3>
 							{stats.enrolledMembers.length > 0 ? (
@@ -273,8 +459,8 @@ const pageTitle =
 						</section>
 					</article>
 				) : (
-					<section aria-labelledby="not-found-heading">
-						<h1 id="not-found-heading">Course not found</h1>
+					<section>
+						<h1>Course not found</h1>
 						<p>
 							No published course exists at <code>/courses/{slug}</code>.
 						</p>
@@ -282,5 +468,129 @@ const pageTitle =
 				)
 			}
 		</main>
+
+		<script>
+			const courseRoot = document.getElementById('course-root');
+			const courseSlug = courseRoot?.dataset.courseSlug;
+			const errorBanner = document.getElementById('course-action-error');
+
+			function showActionError(message: string) {
+				if (!errorBanner) return;
+				errorBanner.textContent = message;
+				errorBanner.hidden = false;
+			}
+
+			function clearActionError() {
+				if (!errorBanner) return;
+				errorBanner.textContent = '';
+				errorBanner.hidden = true;
+			}
+
+			if (courseSlug) {
+				const encodedSlug = encodeURIComponent(courseSlug);
+
+				const enrollBtn = document.getElementById(
+					'enroll-course-btn',
+				) as HTMLButtonElement | null;
+				enrollBtn?.addEventListener('click', async () => {
+					clearActionError();
+					enrollBtn.disabled = true;
+					try {
+						const res = await fetch(`/api/courses/${encodedSlug}/enroll`, {
+							method: 'POST',
+							headers: { 'Content-Type': 'application/json' },
+						});
+						const body = (await res.json().catch(() => ({}))) as {
+							message?: string;
+						};
+						if (!res.ok) {
+							showActionError(body.message ?? 'Could not enroll in course.');
+							enrollBtn.disabled = false;
+							return;
+						}
+						window.location.reload();
+					} catch {
+						showActionError('Network error while enrolling. Please try again.');
+						enrollBtn.disabled = false;
+					}
+				});
+
+				const patchBtn = document.getElementById(
+					'patch-cert-btn',
+				) as HTMLButtonElement | null;
+				patchBtn?.addEventListener('click', async () => {
+					clearActionError();
+					patchBtn.disabled = true;
+					try {
+						const res = await fetch(
+							`/api/courses/${encodedSlug}/certificate/patch`,
+							{
+								method: 'POST',
+								headers: { 'Content-Type': 'application/json' },
+							},
+						);
+						const body = (await res.json().catch(() => ({}))) as {
+							message?: string;
+						};
+						if (!res.ok) {
+							showActionError(
+								body.message ?? 'Could not patch certificate version.',
+							);
+							patchBtn.disabled = false;
+							return;
+						}
+						window.location.reload();
+					} catch {
+						showActionError(
+							'Network error while patching certificate. Please try again.',
+						);
+						patchBtn.disabled = false;
+					}
+				});
+
+				const checkboxes = document.querySelectorAll<HTMLInputElement>(
+					'.lesson-progress-checkbox',
+				);
+				for (const checkbox of checkboxes) {
+					checkbox.addEventListener('change', async () => {
+						const lessonId = checkbox.dataset.lessonId;
+						if (!lessonId) return;
+
+						clearActionError();
+						const desiredState = checkbox.checked;
+						checkbox.disabled = true;
+
+						try {
+							const res = await fetch(`/api/courses/${encodedSlug}/progress`, {
+								method: 'POST',
+								headers: { 'Content-Type': 'application/json' },
+								body: JSON.stringify({
+									lessonId,
+									completed: desiredState,
+								}),
+							});
+							const body = (await res.json().catch(() => ({}))) as {
+								message?: string;
+							};
+							if (!res.ok) {
+								checkbox.checked = !desiredState;
+								checkbox.disabled = false;
+								showActionError(
+									body.message ?? 'Could not update lesson completion.',
+								);
+								return;
+							}
+							window.location.reload();
+						} catch {
+							checkbox.checked = !desiredState;
+							checkbox.disabled = false;
+							showActionError(
+								'Network error while saving lesson progress. Please try again.',
+							);
+						}
+					});
+				}
+			}
+		</script>
 	</body>
 </html>

@@ -1,0 +1,150 @@
+---
+import { getEntry } from 'astro:content';
+import { env } from 'cloudflare:workers';
+import { createDb } from '../../db/index';
+import { getPublicCertificateByCode } from '../../lib/course-progress';
+import { buildProfilePath } from '../../lib/username';
+
+const rawCode = Astro.params.code ?? '';
+const db = createDb(env.DB);
+const cert = rawCode ? await getPublicCertificateByCode(db, rawCode) : null;
+
+if (!cert) {
+	Astro.response.status = 404;
+} else if (rawCode !== cert.code) {
+	return Astro.redirect(`/cert/${cert.code}`, 301);
+}
+
+const courseEntry = cert ? await getEntry('courses', cert.courseSlug) : undefined;
+const courseTitle = courseEntry ? courseEntry.data.title : (cert?.courseSlug ?? '');
+const latestCourseVersion = courseEntry?.data.contentVersion ?? null;
+const hasNewerCourseMaterial =
+	typeof latestCourseVersion === 'number' &&
+	cert !== null &&
+	cert.certifiedVersion < latestCourseVersion;
+
+const pageTitle = cert
+	? `Certificate ${cert.code} — ${cert.recipient.name} | fesnuk`
+	: 'Certificate not found | fesnuk';
+---
+
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<link rel="icon" href="/favicon.ico" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<meta name="generator" content={Astro.generator} />
+		<title>{pageTitle}</title>
+	</head>
+	<body>
+		<main>
+			<nav aria-label="Breadcrumb">
+				<p>
+					<a href="/">Home</a> · <a href="/courses">Courses</a>
+				</p>
+			</nav>
+
+			{
+				cert ? (
+					<article aria-labelledby="cert-heading">
+						<header>
+							<p>Certificate of Completion</p>
+							<h1 id="cert-heading">{courseTitle}</h1>
+							<p>
+								Awarded to <strong>{cert.recipient.name}</strong>
+								{cert.recipient.username && (
+									<>
+										{' '}
+										(
+										<a href={buildProfilePath(cert.recipient.username)}>
+											@{cert.recipient.displayUsername ?? cert.recipient.username}
+										</a>
+										)
+									</>
+								)}
+								{typeof cert.recipient.userNumber === 'number' && (
+									<> · User #{cert.recipient.userNumber}</>
+								)}
+							</p>
+						</header>
+
+						<dl>
+							<dt>Verification code</dt>
+							<dd>
+								<code>{cert.code}</code>
+							</dd>
+
+							<dt>Validity</dt>
+							<dd>Valid for life</dd>
+
+							<dt>Course</dt>
+							<dd>
+								<a href={`/courses/${cert.courseSlug}`}>{courseTitle}</a>
+							</dd>
+
+							<dt>Certified curriculum version</dt>
+							<dd>
+								v{cert.certifiedVersion}
+								{!hasNewerCourseMaterial && latestCourseVersion !== null
+									? ' (Latest)'
+									: ''}
+							</dd>
+
+							<dt>Issued on</dt>
+							<dd>
+								<time datetime={cert.issuedAt.toISOString()}>
+									{cert.issuedAt.toLocaleDateString('en-US', {
+										year: 'numeric',
+										month: 'long',
+										day: 'numeric',
+									})}
+								</time>
+							</dd>
+
+							{cert.patchedAt && (
+								<>
+									<dt>Last patched on</dt>
+									<dd>
+										<time datetime={cert.patchedAt.toISOString()}>
+											{cert.patchedAt.toLocaleDateString('en-US', {
+												year: 'numeric',
+												month: 'long',
+												day: 'numeric',
+											})}
+										</time>
+									</dd>
+								</>
+							)}
+						</dl>
+
+						{hasNewerCourseMaterial && (
+							<section>
+								<h2>Curriculum update note</h2>
+								<p>
+									This lifetime certificate remains{' '}
+									<strong>valid for life</strong> for Curriculum{' '}
+									<strong>v{cert.certifiedVersion}</strong>. Newer course
+									material (Curriculum <strong>v{latestCourseVersion}</strong>)
+									has been added since issuance — we recommend watching the
+									new lessons on{' '}
+									<a href={`/courses/${cert.courseSlug}`}>{courseTitle}</a>{' '}
+									and patching this certificate to{' '}
+									<strong>v{latestCourseVersion}</strong>.
+								</p>
+							</section>
+						)}
+					</article>
+				) : (
+					<section>
+						<h1>Certificate not found</h1>
+						<p>
+							No lifetime certificate matches code <code>{rawCode}</code>.
+						</p>
+					</section>
+				)
+			}
+		</main>
+	</body>
+</html>

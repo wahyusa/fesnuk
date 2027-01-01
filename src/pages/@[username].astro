@@ -1,4 +1,5 @@
 ---
+import { getCollection } from 'astro:content';
 import { env } from 'cloudflare:workers';
 import { eq } from 'drizzle-orm';
 import { createDb, schema } from '../db/index';
@@ -7,6 +8,10 @@ import {
 	isAdminUser,
 	listUserBadges,
 } from '../lib/badge-awards';
+import {
+	listPublicUserCertificates,
+	type UserCertificateSummary,
+} from '../lib/course-progress';
 import { buildProfilePath, validateUsernameInput } from '../lib/username';
 
 const rawUsername = Astro.params.username ?? '';
@@ -23,6 +28,7 @@ let profileUser: {
 	createdAt: Date;
 } | null = null;
 let badges: AwardedBadge[] = [];
+let certificates: UserCertificateSummary[] = [];
 
 if (parsed.valid) {
 	const db = createDb(env.DB);
@@ -45,7 +51,24 @@ if (parsed.valid) {
 	profileUser = found[0] ?? null;
 
 	if (profileUser && profileUser.username && rawUsername === profileUser.username) {
-		badges = await listUserBadges(db, profileUser.id);
+		[badges, certificates] = await Promise.all([
+			listUserBadges(db, profileUser.id),
+			listPublicUserCertificates(db, profileUser.id),
+		]);
+	}
+}
+
+const courseMetaBySlug = new Map<
+	string,
+	{ title: string; contentVersion: number }
+>();
+if (certificates.length > 0) {
+	const courseEntries = await getCollection('courses');
+	for (const courseEntry of courseEntries) {
+		courseMetaBySlug.set(courseEntry.id, {
+			title: courseEntry.data.title,
+			contentVersion: courseEntry.data.contentVersion,
+		});
 	}
 }
 
@@ -124,8 +147,8 @@ const pageTitle = profileUser
 							</dd>
 						</dl>
 
-						<section aria-labelledby="badges-heading">
-							<h2 id="badges-heading">Badges</h2>
+						<section>
+							<h2>Badges</h2>
 							{badges.length > 0 ? (
 								<ul>
 									{badges.map((badge) => (
@@ -136,6 +159,42 @@ const pageTitle = profileUser
 								</ul>
 							) : (
 								<p>No badges earned yet.</p>
+							)}
+						</section>
+
+						<section>
+							<h2>Certificates</h2>
+							{certificates.length > 0 ? (
+								<ul>
+									{certificates.map((cert) => {
+										const courseMeta = courseMetaBySlug.get(cert.courseSlug);
+										const courseTitle = courseMeta?.title ?? cert.courseSlug;
+										const hasNewerVersion =
+											typeof courseMeta?.contentVersion === 'number' &&
+											cert.certifiedVersion < courseMeta.contentVersion;
+										return (
+											<li>
+												<a href={`/cert/${cert.code}`}>
+													<strong>{courseTitle}</strong> ({cert.code})
+												</a>{' '}
+												· Curriculum v{cert.certifiedVersion}
+												{hasNewerVersion
+													? ` (v${courseMeta!.contentVersion} update available)`
+													: ''}{' '}
+												· Issued{' '}
+												<time datetime={cert.issuedAt.toISOString()}>
+													{cert.issuedAt.toLocaleDateString('en-US', {
+														year: 'numeric',
+														month: 'short',
+														day: 'numeric',
+													})}
+												</time>
+											</li>
+										);
+									})}
+								</ul>
+							) : (
+								<p>No certificates earned yet.</p>
 							)}
 						</section>
 

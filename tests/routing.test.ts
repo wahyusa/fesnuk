@@ -40,7 +40,15 @@ describe('profile URL canonicalization & onboarding redirect rules', () => {
 		).toBe(false);
 
 		// Exempt paths & methods -> no redirect loop
-		for (const exempt of ['/onboarding', '/api/auth/update-user', '/@someone', '/_astro/app.js', '/favicon.svg']) {
+		for (const exempt of [
+			'/onboarding',
+			'/reset-password',
+			'/cert/FSK-ABCD-EFGH',
+			'/api/auth/update-user',
+			'/@someone',
+			'/_astro/app.js',
+			'/favicon.svg',
+		]) {
 			expect(
 				shouldRedirectToOnboarding({
 					method: 'GET',
