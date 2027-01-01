@@ -5,9 +5,10 @@ Astro SSR application running on Cloudflare Workers with Cloudflare D1, Drizzle 
 ## Stack
 
 - **Framework:** Astro 7 (`output: 'server'`, `@astrojs/cloudflare`)
+- **Styling:** Tailwind CSS v4 (`@tailwindcss/vite`, `@tailwindcss/typography`, `@tailwindcss/forms`)
 - **Runtime & CLI:** Cloudflare Workers (`cf` CLI, `cloudflare.config.ts`)
 - **Database:** Cloudflare D1 (SQLite) + Drizzle ORM + `drizzle-kit`
-- **Authentication:** Better Auth (`better-auth` + Drizzle adapter)
+- **Authentication & Security:** Better Auth (`better-auth` + Drizzle adapter) + Cloudflare Turnstile
 
 ## Requirements
 
@@ -36,6 +37,7 @@ Astro SSR application running on Cloudflare Workers with Cloudflare D1, Drizzle 
    - Optional: set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (redirect URI: `http://localhost:4321/api/auth/callback/google`). Any provider left with `placeholder_*` credentials remains disabled automatically.
    - Optional locally / required in production: set `RESEND_API_KEY` (`EMAIL_FROM` defaults to `fesnuk <noreply@fesn.uk>`, `EMAIL_REPLY_TO` defaults to `support@fesn.uk`). On `localhost`, leaving `RESEND_API_KEY` as `placeholder_*` prints verification and password-reset URLs to the dev terminal.
    - Optional locally / required for paid QRIS orders: set `MIDTRANS_SERVER_KEY` and `MIDTRANS_IS_PRODUCTION` (`"false"` for Midtrans Sandbox, `"true"` for Production). Configure Midtrans Payment Notification URL to `https://fesn.uk/api/webhooks/midtrans`.
+   - Optional locally / recommended in production: set `TURNSTILE_SECRET` (for widget site key `TURNSTILE_SITE_KEY="0x4AAAAAAHMaAA2R53JlCjF3"`) and `TURNSTILE_HOSTNAMES` (`"localhost,127.0.0.1"` locally, `"fesn.uk"` in `.env.production`). Leaving `TURNSTILE_SECRET` as `placeholder_*` locally disables widget rendering and server-side Siteverify together.
 
 3. Generate Worker binding types and apply D1 migrations locally:
 
@@ -62,8 +64,10 @@ Astro SSR application running on Cloudflare Workers with Cloudflare D1, Drizzle 
     ├── content/courses/        # Markdown course entries (syllabus, pricing, media)
     ├── components/
     │   └── SiteFooter.astro    # Shared footer (IDR currency, Terms, Refund Policy, Contact)
+    ├── styles/
+    │   └── global.css          # Tailwind CSS v4 + Typography & Forms plugins + link/form defaults
     ├── env.d.ts                # Astro.locals TypeScript definitions (auth, user, session)
-    ├── middleware.ts           # Per-request Better Auth setup & session hydration
+    ├── middleware.ts           # Per-request Better Auth setup, session hydration, & security headers
     ├── db/
     │   ├── index.ts            # Request-scoped Drizzle D1 factory (createDb)
     │   ├── local-d1.ts         # Deterministic local Miniflare D1 SQLite path helper
@@ -87,10 +91,12 @@ Astro SSR application running on Cloudflare Workers with Cloudflare D1, Drizzle 
     │   ├── payments/           # Provider-agnostic PaymentGateway contract & Midtrans Core API QRIS adapter
     │   ├── auth.ts             # Request-scoped Better Auth factory (createAuth)
     │   ├── auth-client.ts      # Browser auth client (signIn, signOut, resetPassword, etc.)
+    │   ├── turnstile.ts        # Canonical Cloudflare Turnstile Siteverify gate for auth routes
+    │   ├── security-headers.ts # Defensive HTTP response headers (CSP frame-ancestors, HSTS, etc.)
     │   ├── username.ts         # @username validation, reserved handles, and /@username path helper
     │   └── routing.ts          # %40 profile canonicalization & post-auth onboarding redirect rules
     └── pages/
-        ├── index.astro         # GitHub registration/sign-in & linked Google/Password login page
+        ├── index.astro         # GitHub-only Register section & GitHub/Gmail/Password Sign-in section
         ├── courses/
         │   ├── index.astro     # Course catalog & community unlock progress
         │   └── [slug].astro    # In-page IDR QRIS checkout, syllabus, lesson progress, & certificate patcher
