@@ -11,6 +11,9 @@ function makeEnv(overrides: Partial<Record<keyof Env, string>> = {}): Env {
 		GITHUB_CLIENT_SECRET: 'placeholder_github_client_secret',
 		GOOGLE_CLIENT_ID: 'placeholder_google_client_id',
 		GOOGLE_CLIENT_SECRET: 'placeholder_google_client_secret',
+		RESEND_API_KEY: 'placeholder_resend_api_key',
+		EMAIL_FROM: 'fesnuk <noreply@fesn.uk>',
+		EMAIL_REPLY_TO: 'support@fesn.uk',
 		...overrides,
 	} as Env;
 }
@@ -23,6 +26,12 @@ describe('resolveAuthEnv & getConfiguredOAuthProviders', () => {
 		expect(resolved.baseURL).toBe('https://fesnuk.example.com');
 		expect(resolved.github).toBeNull();
 		expect(resolved.google).toBeNull();
+		expect(resolved.email).toEqual({
+			resendApiKey: null,
+			from: 'fesnuk <noreply@fesn.uk>',
+			replyTo: 'support@fesn.uk',
+			allowConsoleFallback: false,
+		});
 		expect(getConfiguredOAuthProviders(env)).toEqual({
 			github: false,
 			google: false,

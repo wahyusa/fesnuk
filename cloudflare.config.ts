@@ -20,6 +20,9 @@ export default defineConfig({
 			GITHUB_CLIENT_SECRET: bindings.secret(),
 			GOOGLE_CLIENT_ID: bindings.secret(),
 			GOOGLE_CLIENT_SECRET: bindings.secret(),
+			RESEND_API_KEY: bindings.secret(),
+			EMAIL_FROM: bindings.text<string>('fesnuk <noreply@fesn.uk>'),
+			EMAIL_REPLY_TO: bindings.text<string>('support@fesn.uk'),
 		},
 		observability: {
 			enabled: true,

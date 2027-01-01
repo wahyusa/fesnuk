@@ -1,9 +1,18 @@
 const MIN_SECRET_LENGTH = 32;
 const EXAMPLE_SECRET_PLACEHOLDER = 'replace-with-at-least-32-chars-random-secret';
+const DEFAULT_EMAIL_FROM = 'fesnuk <noreply@fesn.uk>';
+const DEFAULT_EMAIL_REPLY_TO = 'support@fesn.uk';
 
 export interface OAuthProviderCredentials {
 	clientId: string;
 	clientSecret: string;
+}
+
+export interface EmailDeliveryConfig {
+	resendApiKey: string | null;
+	from: string;
+	replyTo: string | null;
+	allowConsoleFallback: boolean;
 }
 
 export interface ResolvedAuthEnv {
@@ -11,12 +20,18 @@ export interface ResolvedAuthEnv {
 	baseURL: string;
 	github: OAuthProviderCredentials | null;
 	google: OAuthProviderCredentials | null;
+	email: EmailDeliveryConfig;
 }
 
 function isPlaceholderOrEmpty(value: string | undefined): boolean {
 	if (!value) return true;
 	const trimmed = value.trim();
 	return trimmed.length === 0 || trimmed.toLowerCase().startsWith('placeholder_');
+}
+
+function isLocalhostUrl(urlString: string): boolean {
+	const { hostname } = new URL(urlString);
+	return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1';
 }
 
 function resolveOAuthCredentials(
@@ -75,13 +90,35 @@ function resolveBaseUrl(rawBaseUrl: string | undefined): string {
 	return candidate.replace(/\/+$/, '');
 }
 
+function resolveEmailConfig(runtimeEnv: Env, baseURL: string): EmailDeliveryConfig {
+	const resendApiKey = isPlaceholderOrEmpty(runtimeEnv.RESEND_API_KEY)
+		? null
+		: runtimeEnv.RESEND_API_KEY.trim();
+
+	const from = runtimeEnv.EMAIL_FROM?.trim() || DEFAULT_EMAIL_FROM;
+	const rawReplyTo = runtimeEnv.EMAIL_REPLY_TO?.trim();
+	const replyTo =
+		rawReplyTo === ''
+			? null
+			: rawReplyTo ?? DEFAULT_EMAIL_REPLY_TO;
+
+	return {
+		resendApiKey,
+		from,
+		replyTo,
+		allowConsoleFallback: isLocalhostUrl(baseURL),
+	};
+}
+
 /**
  * Validates and normalizes authentication environment bindings from Cloudflare Workers `env`.
  */
 export function resolveAuthEnv(runtimeEnv: Env): ResolvedAuthEnv {
+	const baseURL = resolveBaseUrl(runtimeEnv.BETTER_AUTH_URL);
+
 	return {
 		secret: resolveRequiredSecret(runtimeEnv.BETTER_AUTH_SECRET),
-		baseURL: resolveBaseUrl(runtimeEnv.BETTER_AUTH_URL),
+		baseURL,
 		github: resolveOAuthCredentials(
 			'GitHub',
 			'GITHUB_CLIENT_ID',
@@ -96,6 +133,7 @@ export function resolveAuthEnv(runtimeEnv: Env): ResolvedAuthEnv {
 			runtimeEnv.GOOGLE_CLIENT_ID,
 			runtimeEnv.GOOGLE_CLIENT_SECRET,
 		),
+		email: resolveEmailConfig(runtimeEnv, baseURL),
 	};
 }
 
