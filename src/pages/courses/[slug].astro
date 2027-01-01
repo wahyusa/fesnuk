@@ -1,0 +1,286 @@
+---
+import { getEntry, render } from 'astro:content';
+import { env } from 'cloudflare:workers';
+import { createDb } from '../../db/index';
+import { isAdminUser } from '../../lib/badge-awards';
+import { getCourseDetailStats } from '../../lib/course-stats';
+import {
+	type CourseLesson,
+	evaluateCourseUnlockStatus,
+	formatDurationSeconds,
+	formatIdr,
+	type PublicCourseLesson,
+	sumCourseDurationSeconds,
+	toPublicSyllabus,
+} from '../../lib/courses';
+import { buildProfilePath } from '../../lib/username';
+
+const slug = Astro.params.slug ?? '';
+const viewer = Astro.locals.user;
+const isAdmin = isAdminUser(viewer);
+
+const entry = slug ? await getEntry('courses', slug) : undefined;
+const isVisible = Boolean(entry && (entry.data.status === 'published' || isAdmin));
+
+if (!entry || !isVisible) {
+	Astro.response.status = 404;
+}
+
+const db = createDb(env.DB);
+const stats =
+	entry && isVisible
+		? await getCourseDetailStats(db, {
+				courseSlug: entry.id,
+				viewerUserId: viewer?.id ?? null,
+			})
+		: null;
+
+const unlock =
+	entry && stats
+		? evaluateCourseUnlockStatus({
+				pricing: entry.data.pricing,
+				publishedAt: entry.data.publishedAt,
+				paidSalesCount: stats.paidSalesCount,
+			})
+		: null;
+
+const viewerHasAccess = Boolean(stats?.viewerEnrollment) || isAdmin;
+const visibleSyllabus: Array<CourseLesson | PublicCourseLesson> =
+	entry && isVisible
+		? viewerHasAccess
+			? entry.data.syllabus
+			: toPublicSyllabus(entry.data.syllabus)
+		: [];
+
+const rendered = entry && isVisible ? await render(entry) : null;
+const Content = rendered?.Content;
+
+const totalDurationLabel = entry
+	? formatDurationSeconds(sumCourseDurationSeconds(entry.data.syllabus))
+	: '';
+const pageTitle =
+	entry && isVisible ? `${entry.data.title} — fesnuk` : 'Course not found — fesnuk';
+---
+
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<link rel="icon" href="/favicon.ico" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="generator" content={Astro.generator} />
+		<title>{pageTitle}</title>
+	</head>
+	<body>
+		<main>
+			<nav aria-label="Breadcrumb">
+				<p>
+					<a href="/">Home</a> · <a href="/courses">← All courses</a>
+				</p>
+			</nav>
+
+			{
+				entry && isVisible && stats && unlock ? (
+					<article aria-labelledby="course-heading">
+						<header>
+							{entry.data.status === 'draft' && (
+								<p role="status">
+									<strong>Draft preview</strong> — visible only to admins.
+								</p>
+							)}
+
+							{entry.data.media.coverImage && (
+								<img
+									src={entry.data.media.coverImage}
+									alt=""
+									width="72"
+									height="72"
+								/>
+							)}
+
+							<h1 id="course-heading">{entry.data.title}</h1>
+							<p>{entry.data.description}</p>
+							<p>
+								Duration: <strong>{totalDurationLabel}</strong> (
+								{entry.data.syllabus.length} lessons) · Curriculum{' '}
+								<strong>v{entry.data.contentVersion}</strong> · Published{' '}
+								<time datetime={entry.data.publishedAt.toISOString()}>
+									{entry.data.publishedAt.toLocaleDateString('en-US', {
+										year: 'numeric',
+										month: 'short',
+										day: 'numeric',
+									})}
+								</time>
+							</p>
+
+							{entry.data.media.teaserVideoUrl && (
+								<p>
+									Teaser video:{' '}
+									<a
+										href={entry.data.media.teaserVideoUrl}
+										rel="noopener noreferrer"
+										target="_blank"
+									>
+										Watch course teaser
+									</a>
+								</p>
+							)}
+						</header>
+
+						<section aria-labelledby="unlock-heading">
+							<h2 id="unlock-heading">Pricing &amp; community unlock</h2>
+							<p>
+								Price:{' '}
+								<strong>
+									{unlock.isFreeUnlocked
+										? 'Free (Unlocked for everyone)'
+										: formatIdr(entry.data.pricing.amountIdr)}
+								</strong>
+							</p>
+
+							<div>
+								<label for="course-unlock-progress">
+									Community sales: {unlock.paidSalesCount} /{' '}
+									{unlock.unlockSalesTarget}
+								</label>{' '}
+								<progress
+									id="course-unlock-progress"
+									value={Math.min(unlock.paidSalesCount, unlock.unlockSalesTarget)}
+									max={unlock.unlockSalesTarget}
+								>
+									{unlock.paidSalesCount} / {unlock.unlockSalesTarget}
+								</progress>
+							</div>
+
+							{unlock.reason === 'locked_paid' && (
+								<p>
+									{unlock.remainingSalesToUnlock} more sales to unlock free for
+									everyone, or unlocks free automatically on{' '}
+									<time datetime={unlock.freeAt.toISOString()}>
+										{unlock.freeAt.toLocaleDateString('en-US', {
+											year: 'numeric',
+											month: 'short',
+											day: 'numeric',
+										})}
+									</time>{' '}
+									({unlock.remainingDaysToTimeUnlock} days remaining).
+								</p>
+							)}
+							{unlock.reason === 'sales_target_reached' && (
+								<p>
+									Unlocked free permanently by {unlock.paidSalesCount} community
+									backers!
+								</p>
+							)}
+							{unlock.reason === 'time_window_elapsed' && (
+								<p>
+									Unlocked free permanently ({entry.data.pricing.freeAfterDays}-day
+									release window reached).
+								</p>
+							)}
+
+							<p>
+								Access status:{' '}
+								{stats.viewerEnrollment ? (
+									<strong>Enrolled ({stats.viewerEnrollment.source})</strong>
+								) : isAdmin ? (
+									<strong>Admin preview access</strong>
+								) : viewer ? (
+									<span>Not enrolled yet</span>
+								) : (
+									<a href="/">Sign in with GitHub to enroll</a>
+								)}
+							</p>
+						</section>
+
+						{Content && (
+							<section aria-label="Course overview">
+								<Content />
+							</section>
+						)}
+
+						<section aria-labelledby="syllabus-heading">
+							<h2 id="syllabus-heading">Syllabus</h2>
+							<ol>
+								{visibleSyllabus.map((lesson) => (
+									<li>
+										<p>
+											<code>[{lesson.timestamp}]</code>{' '}
+											<strong>{lesson.title}</strong> (
+											{formatDurationSeconds(lesson.durationSec)})
+											{lesson.addedInVersion > 1 && (
+												<> · <em>Added in v{lesson.addedInVersion}</em></>
+											)}
+										</p>
+										{lesson.summary && <p>{lesson.summary}</p>}
+										{'videoRef' in lesson && lesson.videoRef && (
+											<p>
+												Stream reference: <code>{lesson.videoRef}</code>
+											</p>
+										)}
+									</li>
+								))}
+							</ol>
+						</section>
+
+						<section aria-labelledby="members-heading">
+							<h2 id="members-heading">Community roster</h2>
+
+							<h3>Enrolled members ({stats.enrolledCount})</h3>
+							{stats.enrolledMembers.length > 0 ? (
+								<ul>
+									{stats.enrolledMembers.map((member) => (
+										<li>
+											{member.username ? (
+												<a href={buildProfilePath(member.username)}>
+													@{member.displayUsername ?? member.username}
+												</a>
+											) : (
+												<span>{member.name}</span>
+											)}
+											{typeof member.userNumber === 'number' && (
+												<> · User #{member.userNumber}</>
+											)}
+										</li>
+									))}
+								</ul>
+							) : (
+								<p>No enrolled members yet.</p>
+							)}
+
+							<h3>Finished members ({stats.completedCount})</h3>
+							{stats.finishedMembers.length > 0 ? (
+								<ul>
+									{stats.finishedMembers.map((member) => (
+										<li>
+											{member.username ? (
+												<a href={buildProfilePath(member.username)}>
+													@{member.displayUsername ?? member.username}
+												</a>
+											) : (
+												<span>{member.name}</span>
+											)}
+											{typeof member.userNumber === 'number' && (
+												<> · User #{member.userNumber}</>
+											)}
+										</li>
+									))}
+								</ul>
+							) : (
+								<p>No finished members yet.</p>
+							)}
+						</section>
+					</article>
+				) : (
+					<section aria-labelledby="not-found-heading">
+						<h1 id="not-found-heading">Course not found</h1>
+						<p>
+							No published course exists at <code>/courses/{slug}</code>.
+						</p>
+					</section>
+				)
+			}
+		</main>
+	</body>
+</html>
