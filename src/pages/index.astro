@@ -1,12 +1,13 @@
 ---
 import { env } from 'cloudflare:workers';
-import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '../lib/auth';
 import { getConfiguredOAuthProviders } from '../lib/env';
 import { buildProfilePath } from '../lib/username';
 
 const { user, session } = Astro.locals;
 const providers = getConfiguredOAuthProviders(env);
 const profilePath = user?.username ? buildProfilePath(user.username) : null;
+
+const callbackError = Astro.url.searchParams.get('error');
 ---
 
 <!doctype html>
@@ -22,6 +23,16 @@ const profilePath = user?.username ? buildProfilePath(user.username) : null;
 	<body>
 		<main>
 			<h1>fesnuk</h1>
+
+			{
+				callbackError && (
+					<p role="alert">
+						Sign-in error: <code>{callbackError}</code>. New accounts must register with
+						GitHub first; Google and password login only work after binding them in
+						Account settings.
+					</p>
+				)
+			}
 
 			{
 				user ? (
@@ -66,8 +77,9 @@ const profilePath = user?.username ? buildProfilePath(user.username) : null;
 					</section>
 				) : (
 					<>
-						<section aria-labelledby="oauth-heading">
-							<h2 id="oauth-heading">Sign in with a provider</h2>
+						<section aria-labelledby="github-gate-heading">
+							<h2 id="github-gate-heading">Register or sign in</h2>
+							<p>New accounts require GitHub. Returning users can sign in with GitHub or any method linked in Account settings.</p>
 
 							<div>
 								<button
@@ -90,22 +102,22 @@ const profilePath = user?.username ? buildProfilePath(user.username) : null;
 								<button
 									type="button"
 									data-oauth-provider="google"
-									aria-describedby={!providers.google ? 'google-hint' : undefined}
+									aria-describedby="google-hint"
 									disabled={!providers.google}
 								>
 									Continue with Google
 								</button>
-								{!providers.google && (
-									<p id="google-hint">
-										Google login placeholder — configure <code>GOOGLE_CLIENT_ID</code> and{' '}
-										<code>GOOGLE_CLIENT_SECRET</code> in <code>.env</code> when ready.
-									</p>
-								)}
+								<p id="google-hint">
+									{providers.google
+										? 'For existing accounts that linked Google in Account settings.'
+										: 'Google login placeholder — configure GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env when ready.'}
+								</p>
 							</div>
 						</section>
 
 						<section aria-labelledby="email-signin-heading">
-							<h2 id="email-signin-heading">Sign in with email or username</h2>
+							<h2 id="email-signin-heading">Sign in with email or @username</h2>
+							<p>Available after setting a password in Account settings.</p>
 
 							<form id="email-signin-form" aria-labelledby="email-signin-heading" method="post" novalidate>
 								<div>
@@ -141,67 +153,6 @@ const profilePath = user?.username ? buildProfilePath(user.username) : null;
 								</p>
 							</form>
 						</section>
-
-						<section aria-labelledby="email-signup-heading">
-							<h2 id="email-signup-heading">Create an account with email</h2>
-
-							<form id="email-signup-form" aria-labelledby="email-signup-heading" method="post" novalidate>
-								<div>
-									<label for="signup-name">Full name *</label>
-									<input
-										id="signup-name"
-										name="name"
-										type="text"
-										required
-										maxlength="100"
-										autocomplete="name"
-										enterkeyhint="next"
-									/>
-								</div>
-
-								<div>
-									<label for="signup-email">Email address *</label>
-									<input
-										id="signup-email"
-										name="email"
-										type="email"
-										required
-										autocomplete="email"
-										autocorrect="off"
-										autocapitalize="none"
-										spellcheck="false"
-										enterkeyhint="next"
-									/>
-								</div>
-
-								<div>
-									<label for="signup-password">Password *</label>
-									<input
-										id="signup-password"
-										name="password"
-										type="password"
-										required
-										minlength={MIN_PASSWORD_LENGTH}
-										maxlength={MAX_PASSWORD_LENGTH}
-										autocomplete="new-password"
-										enterkeyhint="done"
-										aria-describedby="signup-password-help"
-									/>
-									<p id="signup-password-help">
-										{MIN_PASSWORD_LENGTH}–{MAX_PASSWORD_LENGTH} characters. We will email a
-										verification link before signing you in.
-									</p>
-								</div>
-
-								<button id="email-signup-btn" type="submit">Create account</button>
-							</form>
-						</section>
-
-						<div id="resend-verification-box" hidden>
-							<button id="resend-verification-btn" type="button">
-								Resend verification email
-							</button>
-						</div>
 					</>
 				)
 			}
@@ -210,12 +161,7 @@ const profilePath = user?.username ? buildProfilePath(user.username) : null;
 		</main>
 
 		<script>
-			import {
-				sendVerificationEmail,
-				signIn,
-				signOut,
-				signUp,
-			} from '../lib/auth-client';
+			import { signIn, signOut } from '../lib/auth-client';
 
 			const statusEl = document.getElementById('auth-status');
 			const oauthButtons = document.querySelectorAll<HTMLButtonElement>('[data-oauth-provider]');
@@ -227,18 +173,6 @@ const profilePath = user?.username ? buildProfilePath(user.username) : null;
 			) as HTMLInputElement | null;
 			const signInPassword = document.getElementById('signin-password') as HTMLInputElement | null;
 			const signInBtn = document.getElementById('email-signin-btn') as HTMLButtonElement | null;
-
-			const signUpForm = document.getElementById('email-signup-form') as HTMLFormElement | null;
-			const signUpName = document.getElementById('signup-name') as HTMLInputElement | null;
-			const signUpEmail = document.getElementById('signup-email') as HTMLInputElement | null;
-			const signUpPassword = document.getElementById('signup-password') as HTMLInputElement | null;
-			const signUpBtn = document.getElementById('email-signup-btn') as HTMLButtonElement | null;
-
-			const resendBox = document.getElementById('resend-verification-box');
-			const resendBtn = document.getElementById(
-				'resend-verification-btn',
-			) as HTMLButtonElement | null;
-			let pendingVerificationEmail: string | null = null;
 
 			function showStatus(message: string) {
 				if (!statusEl) return;
@@ -252,13 +186,6 @@ const profilePath = user?.username ? buildProfilePath(user.username) : null;
 				statusEl.hidden = true;
 			}
 
-			function revealResendFor(email: string | null) {
-				pendingVerificationEmail = email && email.includes('@') ? email : null;
-				if (resendBox) {
-					resendBox.hidden = pendingVerificationEmail === null;
-				}
-			}
-
 			function setButtonsBusy(busy: boolean) {
 				for (const button of oauthButtons) {
 					if (busy) {
@@ -270,7 +197,6 @@ const profilePath = user?.username ? buildProfilePath(user.username) : null;
 				}
 				if (signOutButton) signOutButton.disabled = busy;
 				if (signInBtn) signInBtn.disabled = busy;
-				if (signUpBtn) signUpBtn.disabled = busy;
 			}
 
 			for (const button of oauthButtons) {
@@ -279,12 +205,12 @@ const profilePath = user?.username ? buildProfilePath(user.username) : null;
 					if (provider !== 'github' && provider !== 'google') return;
 
 					clearStatus();
-					revealResendFor(null);
 					setButtonsBusy(true);
 
 					const { error } = await signIn.social({
 						provider,
 						callbackURL: '/',
+						errorCallbackURL: '/',
 					});
 
 					if (error) {
@@ -308,7 +234,6 @@ const profilePath = user?.username ? buildProfilePath(user.username) : null;
 				}
 
 				clearStatus();
-				revealResendFor(null);
 				setButtonsBusy(true);
 
 				const isEmail = rawIdentifier.includes('@') && !rawIdentifier.startsWith('@');
@@ -325,84 +250,12 @@ const profilePath = user?.username ? buildProfilePath(user.username) : null;
 						});
 
 				if (result.error) {
-					if (result.error.status === 403) {
-						showStatus(
-							'Please verify your email address first. Check your inbox for the verification link.',
-						);
-						if (isEmail) revealResendFor(rawIdentifier);
-					} else {
-						showStatus(result.error.message ?? 'Invalid credentials.');
-					}
+					showStatus(result.error.message ?? 'Invalid credentials.');
 					setButtonsBusy(false);
 					return;
 				}
 
 				window.location.assign('/');
-			});
-
-			signUpForm?.addEventListener('submit', async (event) => {
-				event.preventDefault();
-				if (!signUpName || !signUpEmail || !signUpPassword) return;
-
-				const name = signUpName.value.trim();
-				const email = signUpEmail.value.trim();
-				const password = signUpPassword.value;
-
-				if (!name) {
-					showStatus('Enter your name.');
-					signUpName.focus();
-					return;
-				}
-				if (!signUpEmail.checkValidity()) {
-					showStatus('Enter a valid email address.');
-					signUpEmail.focus();
-					return;
-				}
-				if (password.length < 8) {
-					showStatus('Password must be at least 8 characters.');
-					signUpPassword.focus();
-					return;
-				}
-
-				clearStatus();
-				setButtonsBusy(true);
-
-				const { error } = await signUp.email({
-					name,
-					email,
-					password,
-					callbackURL: '/',
-				});
-
-				if (error) {
-					showStatus(error.message ?? 'Could not create account.');
-					setButtonsBusy(false);
-					return;
-				}
-
-				signUpForm.reset();
-				setButtonsBusy(false);
-				revealResendFor(email);
-				showStatus(
-					`Verification email sent to ${email}. Open the link in your inbox to finish signing in.`,
-				);
-			});
-
-			resendBtn?.addEventListener('click', async () => {
-				if (!pendingVerificationEmail || !resendBtn) return;
-				resendBtn.disabled = true;
-
-				const { error } = await sendVerificationEmail({
-					email: pendingVerificationEmail,
-					callbackURL: '/',
-				});
-
-				resendBtn.disabled = false;
-				if (error) {
-					showStatus(error.message ?? 'Could not resend verification email.');
-					return;
-				}
-				showStatus(`Sent a fresh verification link to ${pendingVerificationEmail}.`);
 			});
 
 			signOutButton?.addEventListener('click', async () => {

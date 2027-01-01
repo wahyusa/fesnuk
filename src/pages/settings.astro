@@ -22,6 +22,7 @@ const linkedAccounts = await auth.api.listUserAccounts({
 const canUnlinkAny = linkedAccounts.length > 1;
 const profilePath = user.username ? buildProfilePath(user.username) : null;
 const currentDisplayHandle = user.displayUsername ?? user.username ?? '';
+const confirmTarget = user.username ?? user.email;
 
 const oauthProviders = [
 	{
@@ -57,6 +58,15 @@ const callbackErrorDescription = Astro.url.searchParams.get('error_description')
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="generator" content={Astro.generator} />
 		<title>Account settings — fesnuk</title>
+		<style>
+			dialog:modal {
+				overscroll-behavior: contain;
+			}
+			dialog::backdrop {
+				overflow: hidden;
+				overscroll-behavior: contain;
+			}
+		</style>
 	</head>
 	<body>
 		<main>
@@ -213,7 +223,7 @@ const callbackErrorDescription = Astro.url.searchParams.get('error_description')
 				<h2 id="connections-heading">Connected accounts</h2>
 				<p>
 					Link multiple sign-in methods so you can access the same account through any of
-					them.
+					them. Once two or more methods are bound, you can unlink any single method.
 				</p>
 
 				<ul>
@@ -308,11 +318,78 @@ const callbackErrorDescription = Astro.url.searchParams.get('error_description')
 
 				<p id="connections-status" role="status" aria-live="polite" hidden></p>
 			</section>
+
+			<section aria-labelledby="danger-zone-heading">
+				<h2 id="danger-zone-heading">Delete account</h2>
+				<p>
+					Permanently delete your user profile, linked sign-in methods, and active
+					sessions. Your member number{typeof user.userNumber === 'number' ? ` (#${user.userNumber})` : ''} is permanently retired and never reassigned.
+				</p>
+				<button id="open-delete-dialog-btn" type="button">Delete account…</button>
+			</section>
+
+			<dialog id="delete-account-dialog" aria-labelledby="delete-dialog-title">
+				<h1 id="delete-dialog-title">Delete your account permanently?</h1>
+				<p>
+					This action cannot be undone. Type <code>{confirmTarget}</code> to confirm.
+				</p>
+
+				<form
+					id="delete-account-form"
+					data-confirm-target={confirmTarget}
+					data-has-password={String(hasPassword)}
+					method="post"
+					novalidate
+				>
+					<div>
+						<label for="delete-confirm-input">
+							Type <code>{confirmTarget}</code> to confirm *
+						</label>
+						<input
+							id="delete-confirm-input"
+							name="confirmHandle"
+							type="text"
+							required
+							autocomplete="off"
+							autocorrect="off"
+							autocapitalize="none"
+							spellcheck="false"
+							enterkeyhint="done"
+						/>
+					</div>
+
+					{
+						hasPassword && (
+							<div>
+								<label for="delete-password-input">Current password *</label>
+								<input
+									id="delete-password-input"
+									name="password"
+									type="password"
+									required
+									autocomplete="current-password"
+									enterkeyhint="done"
+								/>
+							</div>
+						)
+					}
+
+					<p id="delete-dialog-status" role="status" aria-live="polite" hidden></p>
+
+					<div>
+						<button id="cancel-delete-btn" type="button" autofocus>Cancel</button>
+						<button id="confirm-delete-btn" type="submit">
+							Permanently delete account
+						</button>
+					</div>
+				</form>
+			</dialog>
 		</main>
 
 		<script>
 			import {
 				changePassword,
+				deleteUser,
 				isUsernameAvailable,
 				linkSocial,
 				unlinkAccount,
@@ -353,6 +430,27 @@ const callbackErrorDescription = Astro.url.searchParams.get('error_description')
 			const unlinkButtons = document.querySelectorAll<HTMLButtonElement>(
 				'[data-unlink-account-id]',
 			);
+
+			const openDeleteDialogBtn = document.getElementById(
+				'open-delete-dialog-btn',
+			) as HTMLButtonElement | null;
+			const deleteDialog = document.getElementById(
+				'delete-account-dialog',
+			) as HTMLDialogElement | null;
+			const cancelDeleteBtn = document.getElementById(
+				'cancel-delete-btn',
+			) as HTMLButtonElement | null;
+			const deleteForm = document.getElementById('delete-account-form') as HTMLFormElement | null;
+			const deleteConfirmInput = document.getElementById(
+				'delete-confirm-input',
+			) as HTMLInputElement | null;
+			const deletePasswordInput = document.getElementById(
+				'delete-password-input',
+			) as HTMLInputElement | null;
+			const confirmDeleteBtn = document.getElementById(
+				'confirm-delete-btn',
+			) as HTMLButtonElement | null;
+			const deleteDialogStatus = document.getElementById('delete-dialog-status');
 
 			function describeFailure(reason: string): string {
 				switch (reason) {
@@ -406,6 +504,17 @@ const callbackErrorDescription = Astro.url.searchParams.get('error_description')
 				}
 				connectionsStatus.textContent = message;
 				connectionsStatus.hidden = false;
+			}
+
+			function setDeleteMessage(message: string | null) {
+				if (!deleteDialogStatus) return;
+				if (!message) {
+					deleteDialogStatus.textContent = '';
+					deleteDialogStatus.hidden = true;
+					return;
+				}
+				deleteDialogStatus.textContent = message;
+				deleteDialogStatus.hidden = false;
 			}
 
 			usernameInput?.addEventListener('input', () => {
@@ -589,6 +698,60 @@ const callbackErrorDescription = Astro.url.searchParams.get('error_description')
 					window.location.reload();
 				});
 			}
+
+			openDeleteDialogBtn?.addEventListener('click', () => {
+				if (!deleteDialog) return;
+				setDeleteMessage(null);
+				deleteForm?.reset();
+				deleteDialog.returnValue = '';
+				deleteDialog.showModal();
+			});
+
+			cancelDeleteBtn?.addEventListener('click', () => {
+				deleteDialog?.close();
+			});
+
+			deleteDialog?.addEventListener('close', () => {
+				deleteDialog.returnValue = '';
+			});
+
+			deleteForm?.addEventListener('submit', async (event) => {
+				event.preventDefault();
+				if (!deleteConfirmInput || !confirmDeleteBtn) return;
+
+				const expected = deleteForm.dataset.confirmTarget ?? '';
+				if (deleteConfirmInput.value.trim() !== expected) {
+					setDeleteMessage(`Please type "${expected}" exactly to confirm deletion.`);
+					deleteConfirmInput.focus();
+					return;
+				}
+
+				const requiresPassword = deleteForm.dataset.hasPassword === 'true';
+				const password = deletePasswordInput?.value ?? '';
+				if (requiresPassword && !password) {
+					setDeleteMessage('Enter your current password to confirm account deletion.');
+					deletePasswordInput?.focus();
+					return;
+				}
+
+				setDeleteMessage(null);
+				confirmDeleteBtn.disabled = true;
+
+				const { error } = await deleteUser(
+					requiresPassword ? { password } : {},
+				);
+
+				if (error) {
+					setDeleteMessage(
+						error.message ??
+							'Unable to delete account. If your session is old, sign out and sign back in first.',
+					);
+					confirmDeleteBtn.disabled = false;
+					return;
+				}
+
+				window.location.assign('/');
+			});
 		</script>
 	</body>
 </html>
