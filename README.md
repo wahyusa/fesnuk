@@ -96,7 +96,9 @@ Astro SSR application running on Cloudflare Workers with Cloudflare D1, Drizzle 
     │   ├── username.ts         # @username validation, reserved handles, and /@username path helper
     │   └── routing.ts          # %40 profile canonicalization & post-auth onboarding redirect rules
     └── pages/
-        ├── index.astro         # GitHub-only Register section & GitHub/Gmail/Password Sign-in section
+        ├── index.astro         # Landing homepage & signed-in member summary
+        ├── login.astro         # Sign-in page (GitHub, bound Gmail/Google, Password) + Turnstile
+        ├── register.astro      # GitHub-only registration page + Turnstile
         ├── courses/
         │   ├── index.astro     # Course catalog & community unlock progress
         │   └── [slug].astro    # In-page IDR QRIS checkout, syllabus, lesson progress, & certificate patcher
