@@ -36,7 +36,7 @@ Astro SSR application running on Cloudflare Workers with Cloudflare D1, Drizzle 
    - Set `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` (callback URL: `http://localhost:4321/api/auth/callback/github`).
    - Optional: set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (redirect URI: `http://localhost:4321/api/auth/callback/google`). Any provider left with `placeholder_*` credentials remains disabled automatically.
    - Optional locally / required in production: set `RESEND_API_KEY` (`EMAIL_FROM` defaults to `fesnuk <noreply@fesn.uk>`, `EMAIL_REPLY_TO` defaults to `support@fesn.uk`). On `localhost`, leaving `RESEND_API_KEY` as `placeholder_*` prints verification and password-reset URLs to the dev terminal.
-   - Optional locally / required for paid QRIS orders: set `MIDTRANS_SERVER_KEY` and `MIDTRANS_IS_PRODUCTION` (`"false"` for Midtrans Sandbox, `"true"` for Production). Configure Midtrans Payment Notification URL to `https://fesn.uk/api/webhooks/midtrans`.
+   - Optional locally / required for paid QRIS orders: set `MIDTRANS_CLIENT_KEY`, `MIDTRANS_SERVER_KEY` (starts with `SB-Mid-server-` in Sandbox or `Mid-server-` in Production), and `MIDTRANS_IS_PRODUCTION` (`"false"` for Midtrans Sandbox, `"true"` for Production). Configure Midtrans Payment Notification URL to `https://fesn.uk/api/webhooks/midtrans`.
    - Optional locally / recommended in production: set `TURNSTILE_SECRET` (for widget site key `TURNSTILE_SITE_KEY="0x4AAAAAAHMaAA2R53JlCjF3"`) and `TURNSTILE_HOSTNAMES` (`"localhost,127.0.0.1"` locally, `"fesn.uk"` in `.env.production`). Leaving `TURNSTILE_SECRET` as `placeholder_*` locally disables widget rendering and server-side Siteverify together.
 
 3. Generate Worker binding types and apply D1 migrations locally:
@@ -155,3 +155,23 @@ Astro SSR application running on Cloudflare Workers with Cloudflare D1, Drizzle 
    npm run build
    npx cf deploy --secrets-file .env.production
    ```
+
+## Midtrans Sandbox Verification & Go-Live Checklist
+
+While `MIDTRANS_IS_PRODUCTION="false"`, public visitors on `/courses/[slug]` still see the IDR price (`Rp24.404`), QRIS payment details, and links to `/terms` & `/contact`, with the buy button disabled. Only admins (`isAdminUser`) can create QRIS orders, which are prefixed with `TEST-`, excluded from public `0 / 69` sales counts, and skip the permanent `69 Club Backer` badge.
+
+1. **Configure Sandbox keys** in `.env` / `.env.production` (Settings → Access Keys → Sandbox in Midtrans Dashboard):
+   - `MIDTRANS_CLIENT_KEY="SB-Mid-client-..."`
+   - `MIDTRANS_SERVER_KEY="SB-Mid-server-..."` (do **not** use the Merchant ID like `G769022174-...`)
+   - `MIDTRANS_IS_PRODUCTION="false"`
+2. **Webhook connectivity:** Set Midtrans Payment Notification URL to `https://fesn.uk/api/webhooks/midtrans`. Validly signed pings return HTTP `200 OK` even for dummy `order_id`s not stored in D1. If Midtrans receives a `403` JS challenge, disable Cloudflare Bot Fight Mode (`Security → Bots`) for the zone (Free plan WAF skip rules cannot bypass Bot Fight Mode).
+3. **Test end-to-end as admin:** Create a `TEST-FSK-ORD-...` order on `/courses/[slug]`, pay via the [Midtrans QRIS Simulator](https://simulator.sandbox.midtrans.com/) (**never** a real banking app), and confirm your D1 enrollment is recorded.
+4. **Go live after Midtrans approval:**
+   - Wipe `TEST-` Sandbox rows from `prod-fesnuk-db` (using `cf d1 query` against DB ID `538cfac7-1f0b-4a12-bfe9-b7c8f59aa4f9`):
+     ```sql
+     DELETE FROM course_enrollment WHERE order_id LIKE 'TEST-%';
+     DELETE FROM course_order WHERE id LIKE 'TEST-%';
+     ```
+   - Switch Midtrans Dashboard to **Production**, set the Production webhook URL (`https://fesn.uk/api/webhooks/midtrans`).
+   - Swap `.env.production` to Production keys (`Mid-client-...`, `Mid-server-...`) and `MIDTRANS_IS_PRODUCTION="true"` (automatically removes the admin gate).
+   - Run `npm run build && npx cf deploy --secrets-file .env.production`.
