@@ -11,15 +11,14 @@ export const authClient = createAuthClient({
 
 export const {
 	signIn,
-	signUp,
 	signOut,
 	getSession,
 	updateUser,
+	deleteUser,
 	isUsernameAvailable,
 	linkSocial,
 	unlinkAccount,
 	listAccounts,
-	sendVerificationEmail,
 	requestPasswordReset,
 	resetPassword,
 	changePassword,

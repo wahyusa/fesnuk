@@ -48,6 +48,8 @@ export function createAuth(
 		}),
 		emailAndPassword: {
 			enabled: true,
+			// Registration requires GitHub OAuth; email + password is strictly an opt-in login method added in /settings.
+			disableSignUp: true,
 			requireEmailVerification: true,
 			minPasswordLength: MIN_PASSWORD_LENGTH,
 			maxPasswordLength: MAX_PASSWORD_LENGTH,
@@ -80,6 +82,9 @@ export function createAuth(
 			},
 		},
 		user: {
+			deleteUser: {
+				enabled: true,
+			},
 			additionalFields: {
 				// Sequential public user badge (`#1`, `#2`, ...). `input: false` prevents client spoofing.
 				userNumber: {
@@ -94,11 +99,15 @@ export function createAuth(
 			encryptOAuthTokens: true,
 			accountLinking: {
 				enabled: true,
+				// Secondary providers (e.g. Google) must be explicitly connected in /settings after signing in,
+				// never silently auto-linked on unauthenticated login.
+				disableImplicitLinking: true,
 				trustedProviders: ['github', 'google'],
 				// Allows an already-signed-in user to explicitly link a provider via `/link-social`
 				// even when their secondary social account uses a different email address.
 				allowDifferentEmails: true,
-				// Prevent locking a user out by unlinking their sole remaining authentication method.
+				// Option B: any method (including GitHub) can be unlinked once 2+ methods exist,
+				// while the last remaining authentication method cannot be unlinked.
 				allowUnlinkingAll: false,
 			},
 		},
@@ -188,12 +197,12 @@ export function createAuth(
 				clientSecret: authEnv.github?.clientSecret ?? '',
 				enabled: authEnv.github !== null,
 			},
-			// Google OAuth placeholder: automatically activates once real GOOGLE_CLIENT_ID
-			// and GOOGLE_CLIENT_SECRET values replace the placeholders in .env / Worker secrets.
+			// Google OAuth is login-only for existing accounts that explicitly linked Google in /settings.
 			google: {
 				clientId: authEnv.google?.clientId ?? '',
 				clientSecret: authEnv.google?.clientSecret ?? '',
 				enabled: authEnv.google !== null,
+				disableSignUp: true,
 			},
 		},
 		advanced: {

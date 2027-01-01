@@ -62,21 +62,12 @@ describe('Email + password sign-up, verification, password reset & social set-pa
 		harness.close();
 	});
 
-	it('registers with PBKDF2 hash, blocks unverified login, verifies email via Resend link, and signs in', async () => {
-		const { outbox, fetcher } = createCapturingEmailFetcher();
-		const pendingTasks: Promise<unknown>[] = [];
-		const cfContext = {
-			waitUntil(p: Promise<unknown>) {
-				pendingTasks.push(p);
-			},
-			passThroughOnException() {},
-		} as unknown as ExecutionContext;
+	it('blocks direct email + password registration and Google implicit sign-up/linking (GitHub-only registration gate)', async () => {
+		const auth = createAuth(
+			buildRuntimeEnv(harness.d1),
+		);
 
-		const auth = createAuth(buildRuntimeEnv(harness.d1), cfContext, {
-			emailFetcher: fetcher,
-		});
-
-		// 1. Sign up with email + password
+		// Direct email sign-up must be rejected at the API level
 		const signUpRes = await auth.handler(
 			new Request('http://localhost:4321/api/auth/sign-up/email', {
 				method: 'POST',
@@ -85,75 +76,31 @@ describe('Email + password sign-up, verification, password reset & social set-pa
 					origin: 'http://localhost:4321',
 				},
 				body: JSON.stringify({
-					name: 'Email Pioneer',
-					email: 'pioneer@example.com',
+					name: 'Blocked Email Registrant',
+					email: 'blocked@example.com',
 					password: 'StrongPassword123!',
-					callbackURL: '/',
 				}),
 			}),
 		);
-		expect(signUpRes.status).toBe(200);
-		const signUpJson = (await signUpRes.json()) as { token: string | null };
-		// No session token may be issued prior to email verification
-		expect(signUpJson.token).toBeNull();
-		await Promise.all(pendingTasks.splice(0));
+		expect(signUpRes.status).toBe(400);
+		const errorPayload = (await signUpRes.json()) as { code?: string };
+		expect(errorPayload.code).toBe('EMAIL_PASSWORD_SIGN_UP_DISABLED');
 
-		expect(outbox).toHaveLength(1);
-		expect(outbox[0]?.from).toBe('fesnuk <noreply@fesn.uk>');
-		expect(outbox[0]?.reply_to).toBe('support@fesn.uk');
-		expect(outbox[0]?.to).toEqual(['pioneer@example.com']);
-
-		// Stored hash in D1 must use our Workers-safe Web Crypto `pbkdf2_sha256$` format
+		// No user or sequence number may be allocated
 		const db = createDb(harness.d1);
-		const [credAccount] = await db.select().from(schema.account);
-		expect(credAccount?.providerId).toBe('credential');
-		expect(credAccount?.password).toMatch(/^pbkdf2_sha256\$100000\$/);
+		expect(await db.select().from(schema.user)).toHaveLength(0);
+		expect(await db.select().from(schema.userNumberSeq)).toHaveLength(0);
 
-		// 2. Sign-in before clicking the verification link must be rejected (403)
-		const prematureSignIn = await auth.handler(
-			new Request('http://localhost:4321/api/auth/sign-in/email', {
-				method: 'POST',
-				headers: {
-					'content-type': 'application/json',
-					origin: 'http://localhost:4321',
-				},
-				body: JSON.stringify({
-					email: 'pioneer@example.com',
-					password: 'StrongPassword123!',
-				}),
-			}),
-		);
-		expect(prematureSignIn.status).toBe(403);
-		await Promise.all(pendingTasks.splice(0));
-
-		// 3. Follow the emailed verification link -> marks emailVerified = true and auto-signs in
-		const verifyUrl = extractUrlFromEmailText(outbox[0]!.text);
-		const verifyRes = await auth.handler(new Request(verifyUrl, { method: 'GET' }));
-		expect([200, 302]).toContain(verifyRes.status);
-		expect(verifyRes.headers.get('set-cookie')).toContain('better-auth.session_token=');
-
-		const [verifiedUser] = await db
-			.select()
-			.from(schema.user)
-			.where(eq(schema.user.email, 'pioneer@example.com'));
-		expect(verifiedUser?.emailVerified).toBe(true);
-		expect(verifiedUser?.userNumber).toBe(1);
-
-		// 4. Subsequent email + password sign-in succeeds
-		const validSignIn = await auth.handler(
-			new Request('http://localhost:4321/api/auth/sign-in/email', {
-				method: 'POST',
-				headers: {
-					'content-type': 'application/json',
-					origin: 'http://localhost:4321',
-				},
-				body: JSON.stringify({
-					email: 'pioneer@example.com',
-					password: 'StrongPassword123!',
-				}),
-			}),
-		);
-		expect(validSignIn.status).toBe(200);
+		// Verify Google sign-up and implicit linking are disabled while GitHub remains open for registration
+		expect(auth.options.socialProviders?.google).toMatchObject({
+			disableSignUp: true,
+		});
+		expect(auth.options.account?.accountLinking).toMatchObject({
+			enabled: true,
+			disableImplicitLinking: true,
+			allowDifferentEmails: true,
+			allowUnlinkingAll: false,
+		});
 	});
 
 	it('completes password reset via emailed link and revokes older sessions', async () => {
