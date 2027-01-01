@@ -1,6 +1,7 @@
 ---
 import { getCollection } from 'astro:content';
 import { env } from 'cloudflare:workers';
+import '../../styles/global.css';
 import SiteFooter from '../../components/SiteFooter.astro';
 import { createDb } from '../../db/index';
 import { isAdminUser } from '../../lib/badge-awards';
@@ -35,7 +36,7 @@ const countsBySlug = await getAllCoursesCatalogCounts(db);
 		<title>Courses — fesnuk</title>
 	</head>
 	<body>
-		<main>
+		<main class="prose prose-neutral mx-auto max-w-5xl px-4 py-8">
 			<nav aria-label="Breadcrumb">
 				<p><a href="/">← Home</a></p>
 			</nav>

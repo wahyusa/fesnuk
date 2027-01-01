@@ -1,6 +1,7 @@
 ---
 import { getCollection } from 'astro:content';
 import { env } from 'cloudflare:workers';
+import '../styles/global.css';
 import SiteFooter from '../components/SiteFooter.astro';
 import { eq } from 'drizzle-orm';
 import { createDb, schema } from '../db/index';
@@ -100,7 +101,7 @@ const pageTitle = profileUser
 		<title>{pageTitle}</title>
 	</head>
 	<body>
-		<main>
+		<main class="prose prose-neutral mx-auto max-w-5xl px-4 py-8">
 			<nav aria-label="Breadcrumb">
 				<p><a href="/">← Home</a></p>
 			</nav>
@@ -111,6 +112,7 @@ const pageTitle = profileUser
 						<header>
 							{profileUser.image && (
 								<img
+									class="not-prose mb-3 rounded-full"
 									src={profileUser.image}
 									alt=""
 									width="64"

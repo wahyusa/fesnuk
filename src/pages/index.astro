@@ -1,5 +1,6 @@
 ---
 import { env } from 'cloudflare:workers';
+import '../styles/global.css';
 import SiteFooter from '../components/SiteFooter.astro';
 import { isAdminUser } from '../lib/badge-awards';
 import { getConfiguredOAuthProviders, resolveTurnstileConfig } from '../lib/env';
@@ -24,7 +25,7 @@ const callbackError = Astro.url.searchParams.get('error');
 		<title>fesnuk</title>
 	</head>
 	<body>
-		<main>
+		<main class="prose prose-neutral mx-auto max-w-5xl px-4 py-8">
 			<h1>fesnuk</h1>
 			<nav aria-label="Primary">
 				<p><a href="/courses">Browse courses</a></p>
@@ -46,6 +47,7 @@ const callbackError = Astro.url.searchParams.get('error');
 						<h2 id="account-heading">Signed in</h2>
 						{user.image && (
 							<img
+								class="not-prose mb-3 rounded-full"
 								src={user.image}
 								alt=""
 								width="48"
@@ -131,7 +133,7 @@ const callbackError = Astro.url.searchParams.get('error');
 								></div>
 							)}
 
-							<p>
+							<p class="flex flex-wrap items-center gap-2">
 								<button
 									type="button"
 									data-oauth-provider="github"
@@ -139,7 +141,7 @@ const callbackError = Astro.url.searchParams.get('error');
 									disabled={!providers.github}
 								>
 									Sign in with GitHub
-								</button>{' '}
+								</button>
 								<button
 									type="button"
 									data-oauth-provider="google"
@@ -158,6 +160,7 @@ const callbackError = Astro.url.searchParams.get('error');
 
 							<form
 								id="email-signin-form"
+								class="space-y-4"
 								aria-labelledby="signin-heading"
 								method="post"
 								novalidate
@@ -189,8 +192,8 @@ const callbackError = Astro.url.searchParams.get('error');
 									/>
 								</div>
 
-								<p>
-									<button id="email-signin-btn" type="submit">Sign in</button>{' '}
+								<p class="flex flex-wrap items-center gap-3">
+									<button id="email-signin-btn" type="submit">Sign in</button>
 									<a href="/reset-password">Forgot password?</a>
 								</p>
 							</form>

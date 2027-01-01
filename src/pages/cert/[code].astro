@@ -1,6 +1,7 @@
 ---
 import { getEntry } from 'astro:content';
 import { env } from 'cloudflare:workers';
+import '../../styles/global.css';
 import SiteFooter from '../../components/SiteFooter.astro';
 import { createDb } from '../../db/index';
 import { getPublicCertificateByCode } from '../../lib/course-progress';
@@ -40,7 +41,7 @@ const pageTitle = cert
 		<title>{pageTitle}</title>
 	</head>
 	<body>
-		<main>
+		<main class="prose prose-neutral mx-auto max-w-5xl px-4 py-8">
 			<nav aria-label="Breadcrumb">
 				<p>
 					<a href="/">Home</a> · <a href="/courses">Courses</a>

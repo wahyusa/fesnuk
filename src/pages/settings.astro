@@ -1,5 +1,6 @@
 ---
 import { env } from 'cloudflare:workers';
+import '../styles/global.css';
 import SiteFooter from '../components/SiteFooter.astro';
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '../lib/auth';
 import { getConfiguredOAuthProviders } from '../lib/env';
@@ -70,7 +71,7 @@ const callbackErrorDescription = Astro.url.searchParams.get('error_description')
 		</style>
 	</head>
 	<body>
-		<main>
+		<main class="prose prose-neutral mx-auto max-w-5xl px-4 py-8">
 			<nav aria-label="Account navigation">
 				<p>
 					<a href="/">← Home</a>
@@ -102,6 +103,7 @@ const callbackErrorDescription = Astro.url.searchParams.get('error_description')
 				<h2 id="handle-heading">Public username</h2>
 				<form
 					id="handle-form"
+					class="space-y-4"
 					aria-labelledby="handle-heading"
 					method="post"
 					action="/api/auth/update-user"
@@ -377,7 +379,7 @@ const callbackErrorDescription = Astro.url.searchParams.get('error_description')
 
 					<p id="delete-dialog-status" role="status" aria-live="polite" hidden></p>
 
-					<div>
+					<div class="mt-4 flex flex-wrap items-center gap-2">
 						<button id="cancel-delete-btn" type="button" autofocus>Cancel</button>
 						<button id="confirm-delete-btn" type="submit">
 							Permanently delete account

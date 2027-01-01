@@ -1,6 +1,7 @@
 ---
 import { getEntry, render } from 'astro:content';
 import { env } from 'cloudflare:workers';
+import '../../styles/global.css';
 import SiteFooter from '../../components/SiteFooter.astro';
 import { createDb } from '../../db/index';
 import { isAdminUser } from '../../lib/badge-awards';
@@ -105,7 +106,7 @@ const pageTitle =
 		<title>{pageTitle}</title>
 	</head>
 	<body>
-		<main>
+		<main class="prose prose-neutral mx-auto max-w-5xl px-4 py-8">
 			<nav aria-label="Breadcrumb">
 				<p>
 					<a href="/">Home</a> · <a href="/courses">← All courses</a>
@@ -128,6 +129,7 @@ const pageTitle =
 
 							{entry.data.media.coverImage && (
 								<img
+									class="not-prose mb-3 rounded"
 									src={entry.data.media.coverImage}
 									alt=""
 									width="72"
@@ -347,6 +349,7 @@ const pageTitle =
 										{pendingOrder.qrUrl && (
 											<figure>
 												<img
+													class="not-prose rounded border border-neutral-200 bg-white p-2"
 													src={pendingOrder.qrUrl}
 													alt={`QRIS payment code for ${entry.data.title} (${formatIdr(pendingOrder.amountIdr)})`}
 													width="280"
