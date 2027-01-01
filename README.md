@@ -1,6 +1,6 @@
 # fesnuk
 
-Astro SSR application running on Cloudflare Workers with Cloudflare D1, Drizzle ORM, and Better Auth (Email + Password with Resend email verification/reset, plus GitHub and Google OAuth).
+Astro SSR application running on Cloudflare Workers with Cloudflare D1, Drizzle ORM, and Better Auth (GitHub-only registration, plus opt-in Google OAuth and Email/`@username` + Password login configured in `/settings`).
 
 ## Stack
 
@@ -75,10 +75,10 @@ Astro SSR application running on Cloudflare Workers with Cloudflare D1, Drizzle 
     │   ├── username.ts         # @username validation, reserved handles, and /@username path helper
     │   └── routing.ts          # %40 profile canonicalization & post-auth onboarding redirect rules
     └── pages/
-        ├── index.astro         # OAuth + Email/Username sign-in & sign-up page
+        ├── index.astro         # GitHub registration/sign-in & linked Google/Password login page
         ├── reset-password.astro # Password reset request & confirmation page
         ├── onboarding.astro    # Post-auth @username claim page
-        ├── settings.astro      # Handle, Set/Change Password, & connected accounts page
+        ├── settings.astro      # Handle, Set/Change Password, connected accounts, & Delete Account
         ├── @[username].astro   # Public user profile page (/@username, User #N badge)
         ├── api/account/set-password.ts # Authenticated server-only set-password route
         └── api/auth/[...all].ts # Better Auth catch-all HTTP handler (/api/auth/*)
