@@ -2,6 +2,8 @@ import { APIError, betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { username } from 'better-auth/plugins/username';
 import { createDb, schema } from '../db/index';
+import { awardBadgeIfMissing } from './badge-awards';
+import { shouldAutoAwardEarlySupporter } from './badges';
 import {
 	buildPasswordResetEmail,
 	buildVerificationEmail,
@@ -92,6 +94,13 @@ export function createAuth(
 					required: false,
 					input: false,
 				},
+				// Authorization role (`'user'` | `'admin'`). `input: false` prevents privilege escalation.
+				role: {
+					type: 'string',
+					required: false,
+					defaultValue: 'user',
+					input: false,
+				},
 			},
 		},
 		account: {
@@ -128,21 +137,33 @@ export function createAuth(
 			user: {
 				create: {
 					async before(newUser) {
-						if (typeof newUser.userNumber === 'number') {
-							return { data: newUser };
-						}
-
-						const [allocated] = await db
-							.insert(schema.userNumberSeq)
-							.values({})
-							.returning({ number: schema.userNumberSeq.number });
+						const allocatedNumber =
+							typeof newUser.userNumber === 'number'
+								? newUser.userNumber
+								: (
+										await db
+											.insert(schema.userNumberSeq)
+											.values({})
+											.returning({ number: schema.userNumberSeq.number })
+									)[0]!.number;
 
 						return {
 							data: {
 								...newUser,
-								userNumber: allocated.number,
+								userNumber: allocatedNumber,
+								role: allocatedNumber === 1 ? 'admin' : 'user',
 							},
 						};
+					},
+					async after(createdUser) {
+						const userNumber = (createdUser as { userNumber?: number | null })
+							.userNumber;
+						if (shouldAutoAwardEarlySupporter(userNumber)) {
+							await awardBadgeIfMissing(db, {
+								userId: createdUser.id,
+								badgeSlug: 'early_supporter',
+							});
+						}
 					},
 				},
 				update: {
