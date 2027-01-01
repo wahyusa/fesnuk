@@ -44,6 +44,7 @@ export interface VerifiedPaymentEvent {
  */
 export interface PaymentGateway {
 	readonly provider: string;
+	readonly isSandbox: boolean;
 	createQrisCharge(input: CreateQrisChargeInput): Promise<QrisChargeResult>;
 	getOrderStatus(orderId: string): Promise<VerifiedPaymentEvent>;
 	verifyAndParseWebhook(payload: unknown): Promise<VerifiedPaymentEvent>;

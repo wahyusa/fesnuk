@@ -1,6 +1,23 @@
-import { and, count, desc, eq, isNotNull, sql } from 'drizzle-orm';
+import { and, count, desc, eq, isNotNull, notLike, sql } from 'drizzle-orm';
 import { type Database, schema } from '../db/index';
 import type { CourseEnrollmentSource } from '../db/schema/courses';
+
+export const SANDBOX_ORDER_ID_PREFIX = 'TEST-';
+
+export function isSandboxOrderId(orderId: string): boolean {
+	return orderId.startsWith(SANDBOX_ORDER_ID_PREFIX);
+}
+
+/**
+ * Drizzle SQL filter for paid orders that count toward public community sales totals
+ * and automatic 69-sales unlocks (excludes Midtrans Sandbox `TEST-` orders).
+ */
+export function countsTowardPublicSales() {
+	return and(
+		eq(schema.courseOrder.status, 'paid'),
+		notLike(schema.courseOrder.id, `${SANDBOX_ORDER_ID_PREFIX}%`),
+	)!;
+}
 
 export interface CourseCatalogCounts {
 	paidSalesCount: number;
@@ -50,7 +67,7 @@ export async function getAllCoursesCatalogCounts(
 				paidSalesCount: count(),
 			})
 			.from(schema.courseOrder)
-			.where(eq(schema.courseOrder.status, 'paid'))
+			.where(countsTowardPublicSales())
 			.groupBy(schema.courseOrder.courseSlug),
 		db
 			.select({
@@ -102,7 +119,7 @@ export async function getCourseDetailStats(
 				.where(
 					and(
 						eq(schema.courseOrder.courseSlug, params.courseSlug),
-						eq(schema.courseOrder.status, 'paid'),
+						countsTowardPublicSales(),
 					),
 				),
 			db

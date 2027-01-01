@@ -5,7 +5,10 @@ import {
 	applyVerifiedPaymentEvent,
 	handleOrderOrPaymentError,
 } from '../../../lib/course-orders';
-import { courseApiJsonResponse } from '../../../lib/course-progress';
+import {
+	CourseActionError,
+	courseApiJsonResponse,
+} from '../../../lib/course-progress';
 import { createPaymentGateway } from '../../../lib/payments/index';
 
 export const POST: APIRoute = async ({ request }) => {
@@ -42,7 +45,22 @@ export const POST: APIRoute = async ({ request }) => {
 		}
 
 		const db = createDb(env.DB);
-		const result = await applyVerifiedPaymentEvent(db, { event });
+		let result;
+		try {
+			result = await applyVerifiedPaymentEvent(db, { event });
+		} catch (error) {
+			// Midtrans Dashboard "Test notification URL" sends dummy order_ids not stored in D1.
+			// Once the SHA-512 signature check above succeeds, return 200 OK instead of 404.
+			if (error instanceof CourseActionError && error.code === 'ORDER_NOT_FOUND') {
+				return courseApiJsonResponse({
+					ok: true,
+					ignored: true,
+					reason: 'order_not_found',
+					orderId: event.orderId,
+				});
+			}
+			throw error;
+		}
 
 		return courseApiJsonResponse({
 			ok: true,

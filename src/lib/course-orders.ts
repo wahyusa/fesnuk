@@ -7,6 +7,11 @@ import {
 	courseApiJsonResponse,
 } from './course-progress';
 import {
+	countsTowardPublicSales,
+	isSandboxOrderId,
+	SANDBOX_ORDER_ID_PREFIX,
+} from './course-stats';
+import {
 	type CourseFrontmatter,
 	evaluateCourseUnlockStatus,
 } from './courses';
@@ -48,7 +53,11 @@ export interface SerializedCourseOrder {
 	createdAt: string;
 }
 
-export function generateCourseOrderId(now = new Date()): string {
+export function generateCourseOrderId(options?: {
+	now?: Date;
+	isSandbox?: boolean;
+}): string {
+	const now = options?.now ?? new Date();
 	const bytes = new Uint8Array(6);
 	crypto.getRandomValues(bytes);
 	let suffix = '';
@@ -56,7 +65,8 @@ export function generateCourseOrderId(now = new Date()): string {
 		suffix += ORDER_ID_ALPHABET[bytes[i]! & 31];
 	}
 	const tsPart = now.getTime().toString(36).toUpperCase();
-	return `FSK-ORD-${tsPart}-${suffix}`;
+	const prefix = options?.isSandbox ? SANDBOX_ORDER_ID_PREFIX : '';
+	return `${prefix}FSK-ORD-${tsPart}-${suffix}`;
 }
 
 export function serializeCourseOrder(
@@ -98,6 +108,7 @@ export async function getActivePendingCourseOrder(
 	params: {
 		userId: string;
 		courseSlug: string;
+		isSandbox?: boolean;
 		now?: Date;
 	},
 ): Promise<CourseOrderRecord | null> {
@@ -129,6 +140,13 @@ export async function getActivePendingCourseOrder(
 			continue;
 		}
 
+		if (
+			typeof params.isSandbox === 'boolean' &&
+			isSandboxOrderId(order.id) !== params.isSandbox
+		) {
+			continue;
+		}
+
 		if (order.qrUrl || order.qrString) {
 			return order;
 		}
@@ -150,9 +168,18 @@ export async function createOrReuseCourseQrisOrder(
 		courseSlug: string;
 		course: Pick<CourseFrontmatter, 'title' | 'pricing' | 'publishedAt'>;
 		gateway: PaymentGateway;
+		isAdmin?: boolean;
 		now?: Date;
 	},
 ): Promise<{ order: CourseOrderRecord; created: boolean }> {
+	if (params.gateway.isSandbox && !params.isAdmin) {
+		throw new CourseActionError(
+			403,
+			'SANDBOX_ADMIN_ONLY',
+			'Checkout is currently in payment gateway verification mode and restricted to administrators.',
+		);
+	}
+
 	const now = params.now ?? new Date();
 
 	const [existingEnrollment] = await db
@@ -180,7 +207,7 @@ export async function createOrReuseCourseQrisOrder(
 		.where(
 			and(
 				eq(schema.courseOrder.courseSlug, params.courseSlug),
-				eq(schema.courseOrder.status, 'paid'),
+				countsTowardPublicSales(),
 			),
 		);
 
@@ -202,6 +229,7 @@ export async function createOrReuseCourseQrisOrder(
 	const activeOrder = await getActivePendingCourseOrder(db, {
 		userId: params.userId,
 		courseSlug: params.courseSlug,
+		isSandbox: params.gateway.isSandbox,
 		now,
 	});
 
@@ -215,7 +243,10 @@ export async function createOrReuseCourseQrisOrder(
 		return { order: activeOrder, created: false };
 	}
 
-	const orderId = generateCourseOrderId(now);
+	const orderId = generateCourseOrderId({
+		now,
+		isSandbox: params.gateway.isSandbox,
+	});
 	await db.insert(schema.courseOrder).values({
 		id: orderId,
 		userId: params.userId,
@@ -279,10 +310,13 @@ async function grantPaidOrderEntitlements(
 		})
 		.onConflictDoNothing();
 
-	await awardBadgeIfMissing(db, {
-		userId: order.userId,
-		badgeSlug: 'course_backer',
-	});
+	// Skip permanent backer badges for Sandbox TEST- orders so test payments never pollute badges.
+	if (!isSandboxOrderId(order.id)) {
+		await awardBadgeIfMissing(db, {
+			userId: order.userId,
+			badgeSlug: 'course_backer',
+		});
+	}
 }
 
 /**

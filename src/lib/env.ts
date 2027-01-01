@@ -17,9 +17,12 @@ export interface EmailDeliveryConfig {
 }
 
 export interface MidtransPaymentConfig {
+	clientKey: string | null;
 	serverKey: string;
 	isProduction: boolean;
 }
+
+export type PaymentCheckoutMode = 'disabled' | 'sandbox' | 'production';
 
 export interface TurnstileConfig {
 	siteKey: string;
@@ -168,13 +171,19 @@ export function getConfiguredOAuthProviders(runtimeEnv: Env): {
  * Returns `null` when `MIDTRANS_SERVER_KEY` is omitted or left as a `placeholder_*`.
  */
 export function resolveMidtransConfig(
-	runtimeEnv: Pick<Env, 'MIDTRANS_SERVER_KEY' | 'MIDTRANS_IS_PRODUCTION'>,
+	runtimeEnv: Pick<
+		Env,
+		'MIDTRANS_CLIENT_KEY' | 'MIDTRANS_SERVER_KEY' | 'MIDTRANS_IS_PRODUCTION'
+	>,
 ): MidtransPaymentConfig | null {
 	if (isPlaceholderOrEmpty(runtimeEnv.MIDTRANS_SERVER_KEY)) {
 		return null;
 	}
 
 	const serverKey = runtimeEnv.MIDTRANS_SERVER_KEY.trim();
+	const clientKey = isPlaceholderOrEmpty(runtimeEnv.MIDTRANS_CLIENT_KEY)
+		? null
+		: runtimeEnv.MIDTRANS_CLIENT_KEY.trim();
 	const rawMode = runtimeEnv.MIDTRANS_IS_PRODUCTION?.trim().toLowerCase() ?? '';
 
 	let isProduction = false;
@@ -194,14 +203,35 @@ export function resolveMidtransConfig(
 		);
 	}
 
+	if (isProduction && clientKey?.startsWith('SB-Mid-client-')) {
+		throw new Error(
+			'Invalid MIDTRANS_CLIENT_KEY: sandbox client keys ("SB-Mid-client-...") cannot be used when MIDTRANS_IS_PRODUCTION="true".',
+		);
+	}
+
 	return {
+		clientKey,
 		serverKey,
 		isProduction,
 	};
 }
 
+export function getPaymentCheckoutMode(
+	runtimeEnv: Pick<
+		Env,
+		'MIDTRANS_CLIENT_KEY' | 'MIDTRANS_SERVER_KEY' | 'MIDTRANS_IS_PRODUCTION'
+	>,
+): PaymentCheckoutMode {
+	const config = resolveMidtransConfig(runtimeEnv);
+	if (!config) return 'disabled';
+	return config.isProduction ? 'production' : 'sandbox';
+}
+
 export function isPaymentGatewayConfigured(
-	runtimeEnv: Pick<Env, 'MIDTRANS_SERVER_KEY' | 'MIDTRANS_IS_PRODUCTION'>,
+	runtimeEnv: Pick<
+		Env,
+		'MIDTRANS_CLIENT_KEY' | 'MIDTRANS_SERVER_KEY' | 'MIDTRANS_IS_PRODUCTION'
+	>,
 ): boolean {
 	return resolveMidtransConfig(runtimeEnv) !== null;
 }

@@ -17,7 +17,8 @@ import {
 	sumCourseDurationSeconds,
 	toPublicSyllabus,
 } from '../../lib/courses';
-import { isPaymentGatewayConfigured } from '../../lib/env';
+import { getPaymentCheckoutMode } from '../../lib/env';
+import { isSandboxOrderId } from '../../lib/course-stats';
 import { buildProfilePath } from '../../lib/username';
 
 const slug = Astro.params.slug ?? '';
@@ -50,7 +51,10 @@ const unlock =
 		: null;
 
 const isEnrolled = Boolean(stats?.viewerEnrollment);
-const paymentConfigured = isPaymentGatewayConfigured(env);
+const checkoutMode = getPaymentCheckoutMode(env);
+const isSandboxMode = checkoutMode === 'sandbox';
+const canCheckout =
+	checkoutMode === 'production' || (checkoutMode === 'sandbox' && isAdmin);
 const pendingOrder =
 	entry &&
 	isVisible &&
@@ -58,10 +62,12 @@ const pendingOrder =
 	!isEnrolled &&
 	unlock &&
 	!unlock.isFreeUnlocked &&
+	canCheckout &&
 	entry.data.status === 'published'
 		? await getActivePendingCourseOrder(db, {
 				userId: viewer.id,
 				courseSlug: entry.id,
+				isSandbox: isSandboxMode,
 			})
 		: null;
 const learning =
@@ -283,6 +289,22 @@ const pageTitle =
 						{!isEnrolled && !unlock.isFreeUnlocked && entry.data.status === 'published' && (
 							<section id="checkout">
 								<h2>Order via QRIS (IDR)</h2>
+								{isSandboxMode && isAdmin && (
+									<p role="status">
+										<strong>[Sandbox test mode — admin only]</strong> Public
+										visitors cannot initiate Sandbox checkout. Orders created
+										here use the <code>TEST-</code> prefix and are excluded from
+										public sales counts and badges. Pay only with the{' '}
+										<a
+											href="https://simulator.sandbox.midtrans.com/"
+											rel="noopener noreferrer"
+											target="_blank"
+										>
+											Midtrans QRIS Simulator
+										</a>{' '}
+										— never a real banking app.
+									</p>
+								)}
 								<dl>
 									<dt>Course</dt>
 									<dd>{entry.data.title}</dd>
@@ -307,7 +329,30 @@ const pageTitle =
 									</dd>
 								</dl>
 
-								{!viewer ? (
+								{isSandboxMode && !isAdmin ? (
+									<>
+										<p>
+											<button
+												type="button"
+												disabled
+												aria-describedby="payment-verification-hint"
+											>
+												Pay {formatIdr(entry.data.pricing.amountIdr)} via QRIS
+												(Opening soon)
+											</button>
+										</p>
+										<p id="payment-verification-hint">
+											Online QRIS checkout is currently undergoing payment
+											gateway verification and will open shortly. Review our{' '}
+											<a href="/terms">Terms &amp; Conditions</a>,{' '}
+											<a href="/terms#refund-policy">
+												Return &amp; Refund Policy
+											</a>
+											, or contact{' '}
+											<a href="mailto:support@fesn.uk">support@fesn.uk</a>.
+										</p>
+									</>
+								) : !viewer ? (
 									<>
 										<p>
 											Review our{' '}
@@ -362,9 +407,28 @@ const pageTitle =
 													referrerpolicy="no-referrer"
 												/>
 												<figcaption>
-													Scan with any Indonesian mobile banking or e-wallet
-													app supporting QRIS to pay{' '}
-													<strong>{formatIdr(pendingOrder.amountIdr)}</strong>.
+													{isSandboxOrderId(pendingOrder.id) ? (
+														<>
+															Sandbox test order: paste this QR URL into the{' '}
+															<a
+																href="https://simulator.sandbox.midtrans.com/"
+																rel="noopener noreferrer"
+																target="_blank"
+															>
+																Midtrans QRIS Simulator
+															</a>{' '}
+															(never scan with a real banking app).
+														</>
+													) : (
+														<>
+															Scan with any Indonesian mobile banking or
+															e-wallet app supporting QRIS to pay{' '}
+															<strong>
+																{formatIdr(pendingOrder.amountIdr)}
+															</strong>
+															.
+														</>
+													)}
 												</figcaption>
 											</figure>
 										)}
@@ -431,18 +495,20 @@ const pageTitle =
 											<button
 												id="pay-qris-btn"
 												type="submit"
-												disabled={!paymentConfigured}
+												disabled={!canCheckout}
 												aria-describedby={
-													!paymentConfigured
+													!canCheckout
 														? 'payment-unconfigured-hint'
 														: undefined
 												}
 											>
-												Pay {formatIdr(entry.data.pricing.amountIdr)} via QRIS
+												{isSandboxMode
+													? `Create Sandbox TEST order (${formatIdr(entry.data.pricing.amountIdr)})`
+													: `Pay ${formatIdr(entry.data.pricing.amountIdr)} via QRIS`}
 											</button>
 										</p>
 
-										{!paymentConfigured && (
+										{checkoutMode === 'disabled' && (
 											<p id="payment-unconfigured-hint">
 												QRIS payment gateway is being configured. For
 												questions, contact{' '}

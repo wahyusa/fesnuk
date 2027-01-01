@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	getConfiguredOAuthProviders,
+	getPaymentCheckoutMode,
 	isPaymentGatewayConfigured,
 	resolveAuthEnv,
 	resolveMidtransConfig,
@@ -19,6 +20,7 @@ function makeEnv(overrides: Partial<Record<keyof Env, string>> = {}): Env {
 		RESEND_API_KEY: 'placeholder_resend_api_key',
 		EMAIL_FROM: 'fesnuk <noreply@fesn.uk>',
 		EMAIL_REPLY_TO: 'support@fesn.uk',
+		MIDTRANS_CLIENT_KEY: 'placeholder_midtrans_client_key',
 		MIDTRANS_SERVER_KEY: 'placeholder_midtrans_server_key',
 		MIDTRANS_IS_PRODUCTION: 'false',
 		...overrides,
@@ -114,18 +116,31 @@ describe('resolveAuthEnv & getConfiguredOAuthProviders', () => {
 	it('resolves Midtrans QRIS config when set, keeps placeholders disabled, and prevents SB- keys in production', () => {
 		expect(resolveMidtransConfig(makeEnv())).toBeNull();
 		expect(isPaymentGatewayConfigured(makeEnv())).toBe(false);
+		expect(getPaymentCheckoutMode(makeEnv())).toBe('disabled');
 
-		expect(
-			resolveMidtransConfig(
-				makeEnv({
-					MIDTRANS_SERVER_KEY: '  SB-Mid-server-abc123  ',
-					MIDTRANS_IS_PRODUCTION: 'false',
-				}),
-			),
-		).toEqual({
+		const sandboxEnv = makeEnv({
+			MIDTRANS_CLIENT_KEY: '  SB-Mid-client-xyz789  ',
+			MIDTRANS_SERVER_KEY: '  SB-Mid-server-abc123  ',
+			MIDTRANS_IS_PRODUCTION: 'false',
+		});
+		expect(resolveMidtransConfig(sandboxEnv)).toEqual({
+			clientKey: 'SB-Mid-client-xyz789',
 			serverKey: 'SB-Mid-server-abc123',
 			isProduction: false,
 		});
+		expect(getPaymentCheckoutMode(sandboxEnv)).toBe('sandbox');
+
+		const prodEnv = makeEnv({
+			MIDTRANS_CLIENT_KEY: 'Mid-client-prodClient',
+			MIDTRANS_SERVER_KEY: 'Mid-server-prodKey',
+			MIDTRANS_IS_PRODUCTION: 'true',
+		});
+		expect(resolveMidtransConfig(prodEnv)).toEqual({
+			clientKey: 'Mid-client-prodClient',
+			serverKey: 'Mid-server-prodKey',
+			isProduction: true,
+		});
+		expect(getPaymentCheckoutMode(prodEnv)).toBe('production');
 
 		expect(() =>
 			resolveMidtransConfig(
@@ -135,6 +150,16 @@ describe('resolveAuthEnv & getConfiguredOAuthProviders', () => {
 				}),
 			),
 		).toThrow(/sandbox server keys/);
+
+		expect(() =>
+			resolveMidtransConfig(
+				makeEnv({
+					MIDTRANS_CLIENT_KEY: 'SB-Mid-client-abc123',
+					MIDTRANS_SERVER_KEY: 'Mid-server-prodKey',
+					MIDTRANS_IS_PRODUCTION: 'true',
+				}),
+			),
+		).toThrow(/sandbox client keys/);
 
 		expect(() =>
 			resolveMidtransConfig(

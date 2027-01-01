@@ -14,6 +14,7 @@ import {
 	type CourseLesson,
 	evaluateCourseUnlockStatus,
 } from './courses';
+import { countsTowardPublicSales } from './course-stats';
 
 export class CourseActionError extends Error {
 	readonly statusCode: number;
@@ -89,7 +90,7 @@ export async function enrollInUnlockedCourse(
 		.where(
 			and(
 				eq(schema.courseOrder.courseSlug, params.courseSlug),
-				eq(schema.courseOrder.status, 'paid'),
+				countsTowardPublicSales(),
 			),
 		);
 

@@ -159,6 +159,7 @@ function extractQrCodeActionUrl(actions: unknown): string | null {
 
 export class MidtransQrisGateway implements PaymentGateway {
 	readonly provider = 'midtrans';
+	readonly isSandbox: boolean;
 	private readonly serverKey: string;
 	private readonly baseUrl: string;
 	private readonly fetchImpl: typeof fetch;
@@ -168,6 +169,7 @@ export class MidtransQrisGateway implements PaymentGateway {
 		if (!this.serverKey) {
 			throw new Error('MidtransQrisGateway requires a non-empty serverKey.');
 		}
+		this.isSandbox = !options.isProduction;
 		this.baseUrl = options.isProduction
 			? MIDTRANS_PRODUCTION_BASE_URL
 			: MIDTRANS_SANDBOX_BASE_URL;

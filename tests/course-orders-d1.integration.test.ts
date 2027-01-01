@@ -5,10 +5,14 @@ import { listUserBadges } from '../src/lib/badge-awards';
 import {
 	applyVerifiedPaymentEvent,
 	createOrReuseCourseQrisOrder,
+	getActivePendingCourseOrder,
 	reconcileUserCourseOrderStatus,
 } from '../src/lib/course-orders';
 import { enrollInUnlockedCourse } from '../src/lib/course-progress';
-import { getCourseDetailStats } from '../src/lib/course-stats';
+import {
+	getAllCoursesCatalogCounts,
+	getCourseDetailStats,
+} from '../src/lib/course-stats';
 import type { CourseFrontmatter } from '../src/lib/courses';
 import {
 	computeMidtransSignature,
@@ -29,6 +33,7 @@ function buildRuntimeEnv(d1: D1Database): Env {
 		RESEND_API_KEY: 'placeholder_resend_api_key',
 		EMAIL_FROM: 'PT Fesnuk Rajin Skrol <noreply@fesn.uk>',
 		EMAIL_REPLY_TO: 'support@fesn.uk',
+		MIDTRANS_CLIENT_KEY: 'SB-Mid-client-integrationClient',
 		MIDTRANS_SERVER_KEY: 'SB-Mid-server-integrationSecret',
 		MIDTRANS_IS_PRODUCTION: 'false',
 	} as Env;
@@ -83,7 +88,7 @@ describe('Course QRIS orders, Midtrans webhook settlement & 69 Club Backer badge
 		let midtransChargeCalls = 0;
 		const gateway = new MidtransQrisGateway({
 			serverKey,
-			isProduction: false,
+			isProduction: true,
 			fetchImpl: async (input, init) => {
 				const url = String(input);
 				if (url.endsWith('/v2/charge')) {
@@ -144,6 +149,7 @@ describe('Course QRIS orders, Midtrans webhook settlement & 69 Club Backer badge
 			now: t0,
 		});
 		expect(firstCheckout.created).toBe(true);
+		expect(firstCheckout.order.id.startsWith('FSK-ORD-')).toBe(true);
 		expect(firstCheckout.order.amountIdr).toBe(24_404);
 		expect(firstCheckout.order.status).toBe('pending');
 		expect(midtransChargeCalls).toBe(1);
@@ -276,7 +282,7 @@ describe('Course QRIS orders, Midtrans webhook settlement & 69 Club Backer badge
 
 		const gateway = new MidtransQrisGateway({
 			serverKey: 'SB-Mid-server-integrationSecret',
-			isProduction: false,
+			isProduction: true,
 			fetchImpl: async (_input, init) => {
 				const reqBody = JSON.parse(String(init?.body)) as {
 					transaction_details: { order_id: string };
@@ -321,6 +327,176 @@ describe('Course QRIS orders, Midtrans webhook settlement & 69 Club Backer badge
 		).rejects.toMatchObject({
 			statusCode: 400,
 			code: 'AMOUNT_MISMATCH',
+		});
+	});
+
+	it('gates Midtrans Sandbox checkout to admins, prefixes order IDs with TEST-, excludes TEST- from public sales/unlock/badges, and isolates pending orders across modes', async () => {
+		const serverKey = 'SB-Mid-server-integrationSecret';
+		const auth = createAuth(buildRuntimeEnv(harness.d1));
+		const ctx = await auth.$context;
+		const db = createDb(harness.d1);
+
+		const adminUser = await ctx.internalAdapter.createUser({
+			name: 'Admin Tester',
+			email: 'admin@example.com',
+			emailVerified: true,
+		});
+		const regularMember = await ctx.internalAdapter.createUser({
+			name: 'Regular Member',
+			email: 'member@example.com',
+			emailVerified: true,
+		});
+
+		const sandboxGateway = new MidtransQrisGateway({
+			serverKey,
+			isProduction: false,
+			fetchImpl: async (_input, init) => {
+				const reqBody = JSON.parse(String(init?.body)) as {
+					transaction_details: { order_id: string };
+				};
+				return new Response(
+					JSON.stringify({
+						status_code: '201',
+						transaction_id: 'mid-tx-sb-1',
+						order_id: reqBody.transaction_details.order_id,
+						gross_amount: '24404.00',
+						payment_type: 'qris',
+						transaction_status: 'pending',
+						qr_string: '000201010212-QR-SANDBOX',
+						expiry_time: '2027-01-02 15:00:00',
+					}),
+					{ status: 201, headers: { 'Content-Type': 'application/json' } },
+				);
+			},
+		});
+		expect(sandboxGateway.isSandbox).toBe(true);
+
+		// 1. Non-admin cannot create Sandbox QRIS order
+		await expect(
+			createOrReuseCourseQrisOrder(db, {
+				userId: regularMember.id,
+				userName: regularMember.name,
+				userEmail: regularMember.email,
+				courseSlug: 'astro-cloudflare-from-zero',
+				course: sampleCourse,
+				gateway: sandboxGateway,
+				isAdmin: false,
+				now: new Date('2027-01-02T07:00:00.000Z'),
+			}),
+		).rejects.toMatchObject({
+			statusCode: 403,
+			code: 'SANDBOX_ADMIN_ONLY',
+		});
+
+		// 2. Admin Sandbox order uses TEST- prefix
+		const sandboxCheckout = await createOrReuseCourseQrisOrder(db, {
+			userId: adminUser.id,
+			userName: adminUser.name,
+			userEmail: adminUser.email,
+			courseSlug: 'astro-cloudflare-from-zero',
+			course: sampleCourse,
+			gateway: sandboxGateway,
+			isAdmin: true,
+			now: new Date('2027-01-02T07:00:00.000Z'),
+		});
+		expect(sandboxCheckout.created).toBe(true);
+		expect(sandboxCheckout.order.id.startsWith('TEST-FSK-ORD-')).toBe(true);
+
+		// 3. Pending Sandbox order is hidden when querying in Production mode
+		expect(
+			await getActivePendingCourseOrder(db, {
+				userId: adminUser.id,
+				courseSlug: 'astro-cloudflare-from-zero',
+				isSandbox: false,
+				now: new Date('2027-01-02T07:01:00.000Z'),
+			}),
+		).toBeNull();
+		expect(
+			await getActivePendingCourseOrder(db, {
+				userId: adminUser.id,
+				courseSlug: 'astro-cloudflare-from-zero',
+				isSandbox: true,
+				now: new Date('2027-01-02T07:01:00.000Z'),
+			}),
+		).not.toBeNull();
+
+		// 4. Settling a TEST- order enrolls admin for end-to-end verification,
+		//    but skips public sales counts, unlock threshold, and permanent backer badge.
+		const sig = await computeMidtransSignature({
+			orderId: sandboxCheckout.order.id,
+			statusCode: '200',
+			grossAmount: '24404.00',
+			serverKey,
+		});
+		const event = await sandboxGateway.verifyAndParseWebhook({
+			transaction_id: 'mid-tx-sb-1',
+			order_id: sandboxCheckout.order.id,
+			status_code: '200',
+			gross_amount: '24404.00',
+			payment_type: 'qris',
+			transaction_status: 'settlement',
+			fraud_status: 'accept',
+			settlement_time: '2027-01-02 14:02:00',
+			signature_key: sig,
+		});
+		const settled = await applyVerifiedPaymentEvent(db, { event });
+		expect(settled.settledNow).toBe(true);
+		expect(settled.order.status).toBe('paid');
+
+		const detailStats = await getCourseDetailStats(db, {
+			courseSlug: 'astro-cloudflare-from-zero',
+			viewerUserId: adminUser.id,
+		});
+		expect(detailStats.viewerEnrollment?.source).toBe('purchased');
+		expect(detailStats.paidSalesCount).toBe(0);
+
+		const catalogCounts = await getAllCoursesCatalogCounts(db);
+		expect(catalogCounts.get('astro-cloudflare-from-zero')?.paidSalesCount ?? 0).toBe(0);
+
+		const adminBadges = await listUserBadges(db, adminUser.id);
+		expect(adminBadges.map((b) => b.slug)).not.toContain('course_backer');
+
+		// 5. Course remains locked for free enrollment (TEST- sales never unlock it)
+		await expect(
+			enrollInUnlockedCourse(db, {
+				userId: regularMember.id,
+				courseSlug: 'astro-cloudflare-from-zero',
+				course: {
+					...sampleCourse,
+					pricing: {
+						...sampleCourse.pricing,
+						unlockSalesTarget: 1,
+					},
+				},
+				now: new Date('2027-01-02T07:05:00.000Z'),
+			}),
+		).rejects.toMatchObject({
+			statusCode: 403,
+			code: 'COURSE_LOCKED_PAID',
+		});
+
+		// 6. Validly signed unknown order_id (Midtrans "Test notification URL") yields ORDER_NOT_FOUND
+		//    which the webhook route converts to HTTP 200 OK.
+		const dummySig = await computeMidtransSignature({
+			orderId: 'midtrans-dummy-ping-12345',
+			statusCode: '200',
+			grossAmount: '24404.00',
+			serverKey,
+		});
+		const dummyEvent = await sandboxGateway.verifyAndParseWebhook({
+			transaction_id: 'mid-tx-dummy',
+			order_id: 'midtrans-dummy-ping-12345',
+			status_code: '200',
+			gross_amount: '24404.00',
+			payment_type: 'qris',
+			transaction_status: 'settlement',
+			signature_key: dummySig,
+		});
+		await expect(
+			applyVerifiedPaymentEvent(db, { event: dummyEvent }),
+		).rejects.toMatchObject({
+			statusCode: 404,
+			code: 'ORDER_NOT_FOUND',
 		});
 	});
 });

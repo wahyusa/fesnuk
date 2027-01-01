@@ -2,6 +2,7 @@ import { getEntry } from 'astro:content';
 import { env } from 'cloudflare:workers';
 import type { APIRoute } from 'astro';
 import { createDb } from '../../../../db/index';
+import { isAdminUser } from '../../../../lib/badge-awards';
 import {
 	createOrReuseCourseQrisOrder,
 	handleOrderOrPaymentError,
@@ -83,6 +84,7 @@ export const POST: APIRoute = async ({ params, request, locals }) => {
 			courseSlug: entry.id,
 			course: entry.data,
 			gateway,
+			isAdmin: isAdminUser(viewer),
 		});
 
 		return courseApiJsonResponse(
