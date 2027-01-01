@@ -35,6 +35,7 @@ Astro SSR application running on Cloudflare Workers with Cloudflare D1, Drizzle 
    - Set `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` (callback URL: `http://localhost:4321/api/auth/callback/github`).
    - Optional: set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (redirect URI: `http://localhost:4321/api/auth/callback/google`). Any provider left with `placeholder_*` credentials remains disabled automatically.
    - Optional locally / required in production: set `RESEND_API_KEY` (`EMAIL_FROM` defaults to `fesnuk <noreply@fesn.uk>`, `EMAIL_REPLY_TO` defaults to `support@fesn.uk`). On `localhost`, leaving `RESEND_API_KEY` as `placeholder_*` prints verification and password-reset URLs to the dev terminal.
+   - Optional locally / required for paid QRIS orders: set `MIDTRANS_SERVER_KEY` and `MIDTRANS_IS_PRODUCTION` (`"false"` for Midtrans Sandbox, `"true"` for Production). Configure Midtrans Payment Notification URL to `https://fesn.uk/api/webhooks/midtrans`.
 
 3. Generate Worker binding types and apply D1 migrations locally:
 
@@ -59,6 +60,8 @@ Astro SSR application running on Cloudflare Workers with Cloudflare D1, Drizzle 
 └── src/
     ├── content.config.ts       # Astro Content Layer courses collection config
     ├── content/courses/        # Markdown course entries (syllabus, pricing, media)
+    ├── components/
+    │   └── SiteFooter.astro    # Shared footer (IDR currency, Terms, Refund Policy, Contact)
     ├── env.d.ts                # Astro.locals TypeScript definitions (auth, user, session)
     ├── middleware.ts           # Per-request Better Auth setup & session hydration
     ├── db/
@@ -80,6 +83,8 @@ Astro SSR application running on Cloudflare Workers with Cloudflare D1, Drizzle 
     │   ├── course-stats.ts     # Grouped D1 course sales, enrolled, & finished roster queries
     │   ├── certificates.ts     # Certificate code generator (FSK-XXXX-XXXX) & version/patch evaluator
     │   ├── course-progress.ts  # Free-unlock enrollment, lesson completion, & certificate issuance/patching
+    │   ├── course-orders.ts    # IDR QRIS order creation, status reconciliation, & backer settlement
+    │   ├── payments/           # Provider-agnostic PaymentGateway contract & Midtrans Core API QRIS adapter
     │   ├── auth.ts             # Request-scoped Better Auth factory (createAuth)
     │   ├── auth-client.ts      # Browser auth client (signIn, signOut, resetPassword, etc.)
     │   ├── username.ts         # @username validation, reserved handles, and /@username path helper
@@ -88,13 +93,17 @@ Astro SSR application running on Cloudflare Workers with Cloudflare D1, Drizzle 
         ├── index.astro         # GitHub registration/sign-in & linked Google/Password login page
         ├── courses/
         │   ├── index.astro     # Course catalog & community unlock progress
-        │   └── [slug].astro    # Course syllabus, lesson progress, certificate patcher, & rosters
+        │   └── [slug].astro    # In-page IDR QRIS checkout, syllabus, lesson progress, & certificate patcher
         ├── cert/[code].astro   # Public lifetime certificate verification page (/cert/FSK-XXXX-XXXX)
+        ├── terms.astro         # Midtrans-compliant Terms & Conditions and Return & Refund Policy
+        ├── contact.astro       # Reachable business contact & order support page
         ├── reset-password.astro # Password reset request & confirmation page
         ├── onboarding.astro    # Post-auth @username claim page
         ├── settings.astro      # Handle, Set/Change Password, connected accounts, & Delete Account
         ├── @[username].astro   # Public user profile page (/@username, User #N, badges, certificates)
-        ├── api/courses/[slug]/ # Enroll, lesson progress, & certificate patch POST endpoints
+        ├── api/courses/[slug]/ # Checkout, enroll, lesson progress, & certificate patch POST endpoints
+        ├── api/orders/[orderId]/check.ts # Authenticated QRIS payment status reconciliation endpoint
+        ├── api/webhooks/midtrans.ts # SHA-512 verified Midtrans payment notification webhook
         ├── api/account/set-password.ts # Authenticated server-only set-password route
         └── api/auth/[...all].ts # Better Auth catch-all HTTP handler (/api/auth/*)
 ```
