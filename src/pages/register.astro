@@ -1,0 +1,200 @@
+---
+import { env } from 'cloudflare:workers';
+import '../styles/global.css';
+import SiteFooter from '../components/SiteFooter.astro';
+import { getConfiguredOAuthProviders, resolveTurnstileConfig } from '../lib/env';
+
+if (Astro.locals.user) {
+	return Astro.redirect('/', 302);
+}
+
+const providers = getConfiguredOAuthProviders(env);
+const turnstile = resolveTurnstileConfig(env);
+const callbackError = Astro.url.searchParams.get('error');
+---
+
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<link rel="icon" href="/favicon.ico" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<meta name="generator" content={Astro.generator} />
+		<title>Register — fesnuk</title>
+	</head>
+	<body>
+		<main class="prose prose-neutral mx-auto max-w-5xl px-4 py-8">
+			<nav aria-label="Breadcrumb">
+				<p><a href="/">← Home</a></p>
+			</nav>
+
+			<h1>Register</h1>
+			<p>
+				New accounts register exclusively with GitHub. After signing up, you will
+				claim your unique <code>@username</code> and can optionally bind Gmail /
+				Google or a password in Account settings.
+			</p>
+
+			{
+				callbackError && (
+					<p role="alert">
+						Registration error: <code>{callbackError}</code>. Please try again with
+						GitHub.
+					</p>
+				)
+			}
+
+			<section aria-label="GitHub registration">
+				{
+					turnstile && (
+						<div
+							id="register-turnstile"
+							class="my-4"
+							data-sitekey={turnstile.siteKey}
+							data-action="register"
+						/>
+					)
+				}
+
+				<p>
+					<button
+						id="register-github-btn"
+						type="button"
+						aria-describedby={!providers.github ? 'github-hint' : undefined}
+						disabled={!providers.github}
+					>
+						Register with GitHub
+					</button>
+				</p>
+
+				{
+					!providers.github && (
+						<p id="github-hint">
+							Configure <code>GITHUB_CLIENT_ID</code> and{' '}
+							<code>GITHUB_CLIENT_SECRET</code> in <code>.env</code> to enable
+							GitHub registration.
+						</p>
+					)
+				}
+			</section>
+
+			<p id="register-status" role="status" aria-live="polite" hidden></p>
+
+			<p>
+				Already have an account? <a href="/login">Sign in</a>
+			</p>
+		</main>
+
+		<SiteFooter />
+
+		<script>
+			import { signIn } from '../lib/auth-client';
+
+			type TurnstileApi = {
+				render: (
+					container: HTMLElement,
+					options: {
+						sitekey: string;
+						action: string;
+						theme: 'light' | 'dark' | 'auto';
+					},
+				) => string;
+				getResponse: (widgetId: string) => string | undefined;
+				reset: (widgetId: string) => void;
+			};
+
+			const turnstileWindow = window as Window & { turnstile?: TurnstileApi };
+			const registerContainer = document.getElementById(
+				'register-turnstile',
+			) as HTMLElement | null;
+			const registerBtn = document.getElementById(
+				'register-github-btn',
+			) as HTMLButtonElement | null;
+			const statusEl = document.getElementById('register-status');
+
+			let registerWidgetId: string | undefined;
+
+			function renderWidget() {
+				if (!turnstileWindow.turnstile || !registerContainer) return;
+				if (registerWidgetId !== undefined) return;
+				registerWidgetId = turnstileWindow.turnstile.render(registerContainer, {
+					sitekey: registerContainer.dataset.sitekey!,
+					action: registerContainer.dataset.action ?? 'register',
+					theme: 'light',
+				});
+			}
+
+			if (registerContainer) {
+				if (turnstileWindow.turnstile) {
+					renderWidget();
+				} else {
+					const script = document.createElement('script');
+					script.src =
+						'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+					script.async = true;
+					script.addEventListener('load', renderWidget, { once: true });
+					document.head.appendChild(script);
+				}
+			}
+
+			function showStatus(message: string) {
+				if (!statusEl) return;
+				statusEl.textContent = message;
+				statusEl.hidden = false;
+			}
+
+			function clearStatus() {
+				if (!statusEl) return;
+				statusEl.textContent = '';
+				statusEl.hidden = true;
+			}
+
+			registerBtn?.addEventListener('click', async () => {
+				const headers: Record<string, string> = {
+					'x-turnstile-surface': 'register',
+				};
+
+				if (registerContainer) {
+					const token =
+						registerWidgetId !== undefined
+							? turnstileWindow.turnstile?.getResponse(registerWidgetId)
+							: undefined;
+					if (!token) {
+						showStatus(
+							'Please complete the Cloudflare Turnstile verification check before continuing.',
+						);
+						return;
+					}
+					headers['x-captcha-response'] = token;
+				}
+
+				clearStatus();
+				registerBtn.disabled = true;
+
+				try {
+					const { error } = await signIn.social({
+						provider: 'github',
+						callbackURL: '/',
+						errorCallbackURL: '/register',
+						fetchOptions: { headers },
+					});
+
+					if (error) {
+						showStatus(error.message ?? 'Failed to start GitHub registration.');
+						if (registerWidgetId !== undefined) {
+							turnstileWindow.turnstile?.reset(registerWidgetId);
+						}
+						registerBtn.disabled = false;
+					}
+				} catch {
+					showStatus('Network error while starting GitHub registration.');
+					if (registerWidgetId !== undefined) {
+						turnstileWindow.turnstile?.reset(registerWidgetId);
+					}
+					registerBtn.disabled = false;
+				}
+			});
+		</script>
+	</body>
+</html>

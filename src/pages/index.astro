@@ -1,17 +1,11 @@
 ---
-import { env } from 'cloudflare:workers';
 import '../styles/global.css';
 import SiteFooter from '../components/SiteFooter.astro';
 import { isAdminUser } from '../lib/badge-awards';
-import { getConfiguredOAuthProviders, resolveTurnstileConfig } from '../lib/env';
 import { buildProfilePath } from '../lib/username';
 
 const { user, session } = Astro.locals;
-const providers = getConfiguredOAuthProviders(env);
-const turnstile = resolveTurnstileConfig(env);
 const profilePath = user?.username ? buildProfilePath(user.username) : null;
-
-const callbackError = Astro.url.searchParams.get('error');
 ---
 
 <!doctype html>
@@ -27,19 +21,35 @@ const callbackError = Astro.url.searchParams.get('error');
 	<body>
 		<main class="prose prose-neutral mx-auto max-w-5xl px-4 py-8">
 			<h1>fesnuk</h1>
-			<nav aria-label="Primary">
-				<p><a href="/courses">Browse courses</a></p>
-			</nav>
+			<p>
+				Practical software engineering micro-courses backed by the community:
+				each course launches at <strong>Rp24.404</strong> (IDR via QRIS) and
+				unlocks <strong>free for everyone</strong> once it reaches{' '}
+				<strong>69 sales</strong> or <strong>90 days</strong>, complete with
+				verifiable lifetime certificates.
+			</p>
 
-			{
-				callbackError && (
-					<p role="alert">
-						Sign-in error: <code>{callbackError}</code>. New accounts must register with
-						GitHub first; Google and password sign-in only work after binding them in
-						Account settings.
-					</p>
-				)
-			}
+			<nav aria-label="Primary">
+				{
+					user ? (
+						<p>
+							<a href="/courses">Browse courses</a> ·{' '}
+							{profilePath ? (
+								<a href={profilePath}>@{user.displayUsername ?? user.username}</a>
+							) : (
+								<a href="/onboarding">Choose your @username</a>
+							)}{' '}
+							· <a href="/settings">Account settings</a>
+						</p>
+					) : (
+						<p>
+							<a href="/courses">Browse courses</a> ·{' '}
+							<a href="/login">Sign in</a> ·{' '}
+							<a href="/register">Register</a>
+						</p>
+					)
+				}
+			</nav>
 
 			{
 				user ? (
@@ -57,14 +67,18 @@ const callbackError = Astro.url.searchParams.get('error');
 						)}
 						<p>
 							<strong>{user.name}</strong>
-							{typeof user.userNumber === 'number' && <> · <span>User #{user.userNumber}</span></>}
+							{typeof user.userNumber === 'number' && (
+								<> · <span>User #{user.userNumber}</span></>
+							)}
 							{isAdminUser(user) && <> · <strong>Admin</strong></>}
 						</p>
 						<p>
 							{profilePath ? (
 								<>
 									Public profile:{' '}
-									<a href={profilePath}>@{user.displayUsername ?? user.username}</a>
+									<a href={profilePath}>
+										@{user.displayUsername ?? user.username}
+									</a>
 								</>
 							) : (
 								<a href="/onboarding">Choose your @username</a>
@@ -83,366 +97,64 @@ const callbackError = Astro.url.searchParams.get('error');
 						<button id="sign-out-btn" type="button">
 							Sign out
 						</button>
+						<p id="auth-status" role="status" aria-live="polite" hidden></p>
 					</section>
 				) : (
-					<>
-						<section aria-labelledby="register-heading">
-							<h2 id="register-heading">Register</h2>
-							<p>New accounts register exclusively with GitHub.</p>
-
-							{turnstile && (
-								<div
-									id="register-turnstile"
-									data-sitekey={turnstile.siteKey}
-									data-action="register"
-								></div>
-							)}
-
-							<p>
-								<button
-									type="button"
-									data-oauth-provider="github"
-									data-oauth-surface="register"
-									aria-describedby={!providers.github ? 'github-hint' : undefined}
-									disabled={!providers.github}
-								>
-									Register with GitHub
-								</button>
-							</p>
-							{!providers.github && (
-								<p id="github-hint">
-									Configure <code>GITHUB_CLIENT_ID</code> and{' '}
-									<code>GITHUB_CLIENT_SECRET</code> in <code>.env</code> to enable GitHub
-									registration.
-								</p>
-							)}
-						</section>
-
-						<section aria-labelledby="signin-heading">
-							<h2 id="signin-heading">Sign in</h2>
-							<p>
-								Returning members can sign in with GitHub, a linked Google (Gmail)
-								account, or email / <code>@username</code> and password.
-							</p>
-
-							{turnstile && (
-								<div
-									id="login-turnstile"
-									data-sitekey={turnstile.siteKey}
-									data-action="login"
-								></div>
-							)}
-
-							<p class="flex flex-wrap items-center gap-2">
-								<button
-									type="button"
-									data-oauth-provider="github"
-									data-oauth-surface="login"
-									disabled={!providers.github}
-								>
-									Sign in with GitHub
-								</button>
-								<button
-									type="button"
-									data-oauth-provider="google"
-									data-oauth-surface="login"
-									aria-describedby="google-login-hint"
-									disabled={!providers.google}
-								>
-									Sign in with Gmail / Google
-								</button>
-							</p>
-							<p id="google-login-hint">
-								{providers.google
-									? 'Gmail / Google login is available for existing accounts that bound Google in Account settings.'
-									: 'Gmail / Google login placeholder — configure GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env when ready.'}
-							</p>
-
-							<form
-								id="email-signin-form"
-								class="space-y-4"
-								aria-labelledby="signin-heading"
-								method="post"
-								novalidate
-							>
-								<div>
-									<label for="signin-identifier">Email or @username *</label>
-									<input
-										id="signin-identifier"
-										name="identifier"
-										type="text"
-										required
-										autocomplete="username"
-										autocorrect="off"
-										autocapitalize="none"
-										spellcheck="false"
-										enterkeyhint="next"
-									/>
-								</div>
-
-								<div>
-									<label for="signin-password">Password *</label>
-									<input
-										id="signin-password"
-										name="password"
-										type="password"
-										required
-										autocomplete="current-password"
-										enterkeyhint="done"
-									/>
-								</div>
-
-								<p class="flex flex-wrap items-center gap-3">
-									<button id="email-signin-btn" type="submit">Sign in</button>
-									<a href="/reset-password">Forgot password?</a>
-								</p>
-							</form>
-						</section>
-					</>
+					<section aria-labelledby="get-started-heading">
+						<h2 id="get-started-heading">Get started</h2>
+						<ul>
+							<li>
+								<a href="/courses">Explore courses</a> — inspect syllabi, teaser
+								videos, and live community unlock counters.
+							</li>
+							<li>
+								<a href="/register">Register with GitHub</a> — claim your sequential
+								member number (<code>#1+</code>) and public <code>/@username</code>{' '}
+								profile.
+							</li>
+							<li>
+								<a href="/login">Sign in</a> — use GitHub, a bound Gmail / Google
+								account, or your email / <code>@username</code> and password.
+							</li>
+						</ul>
+					</section>
 				)
 			}
-
-			<p id="auth-status" role="status" aria-live="polite" hidden></p>
 		</main>
 
 		<SiteFooter />
 
-		<script>
-			import { signIn, signOut } from '../lib/auth-client';
+		{
+			user && (
+				<script>
+					import { signOut } from '../lib/auth-client';
 
-			type TurnstileApi = {
-				render: (
-					container: HTMLElement,
-					options: { sitekey: string; action: string },
-				) => string;
-				getResponse: (widgetId: string) => string | undefined;
-				reset: (widgetId: string) => void;
-			};
+					const signOutButton = document.getElementById(
+						'sign-out-btn',
+					) as HTMLButtonElement | null;
+					const statusEl = document.getElementById('auth-status');
 
-			const turnstileWindow = window as Window & { turnstile?: TurnstileApi };
-			const registerContainer = document.getElementById(
-				'register-turnstile',
-			) as HTMLElement | null;
-			const loginContainer = document.getElementById(
-				'login-turnstile',
-			) as HTMLElement | null;
-
-			let registerWidgetId: string | undefined;
-			let loginWidgetId: string | undefined;
-
-			function renderTurnstileWidgets() {
-				if (!turnstileWindow.turnstile) return;
-				if (registerContainer && registerWidgetId === undefined) {
-					registerWidgetId = turnstileWindow.turnstile.render(registerContainer, {
-						sitekey: registerContainer.dataset.sitekey!,
-						action: registerContainer.dataset.action ?? 'register',
-					});
-				}
-				if (loginContainer && loginWidgetId === undefined) {
-					loginWidgetId = turnstileWindow.turnstile.render(loginContainer, {
-						sitekey: loginContainer.dataset.sitekey!,
-						action: loginContainer.dataset.action ?? 'login',
-					});
-				}
-			}
-
-			if (registerContainer || loginContainer) {
-				if (turnstileWindow.turnstile) {
-					renderTurnstileWidgets();
-				} else {
-					const script = document.createElement('script');
-					script.src =
-						'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-					script.async = true;
-					script.addEventListener('load', renderTurnstileWidgets, { once: true });
-					document.head.appendChild(script);
-				}
-			}
-
-			const statusEl = document.getElementById('auth-status');
-			const oauthButtons = document.querySelectorAll<HTMLButtonElement>(
-				'[data-oauth-provider]',
-			);
-			const signOutButton = document.getElementById(
-				'sign-out-btn',
-			) as HTMLButtonElement | null;
-
-			const signInForm = document.getElementById(
-				'email-signin-form',
-			) as HTMLFormElement | null;
-			const signInIdentifier = document.getElementById(
-				'signin-identifier',
-			) as HTMLInputElement | null;
-			const signInPassword = document.getElementById(
-				'signin-password',
-			) as HTMLInputElement | null;
-			const signInBtn = document.getElementById(
-				'email-signin-btn',
-			) as HTMLButtonElement | null;
-
-			function showStatus(message: string) {
-				if (!statusEl) return;
-				statusEl.textContent = message;
-				statusEl.hidden = false;
-			}
-
-			function clearStatus() {
-				if (!statusEl) return;
-				statusEl.textContent = '';
-				statusEl.hidden = true;
-			}
-
-			function setButtonsBusy(busy: boolean) {
-				for (const button of oauthButtons) {
-					if (busy) {
-						button.dataset.wasDisabled = String(button.disabled);
-						button.disabled = true;
-					} else if (button.dataset.wasDisabled !== 'true') {
-						button.disabled = false;
-					}
-				}
-				if (signOutButton) signOutButton.disabled = busy;
-				if (signInBtn) signInBtn.disabled = busy;
-			}
-
-			function resolveTurnstileHeaders(
-				surface: 'register' | 'login',
-			): Record<string, string> | null {
-				const container =
-					surface === 'register' ? registerContainer : loginContainer;
-				const widgetId =
-					surface === 'register' ? registerWidgetId : loginWidgetId;
-
-				if (!container) {
-					return { 'x-turnstile-surface': surface };
-				}
-
-				const token =
-					widgetId !== undefined
-						? turnstileWindow.turnstile?.getResponse(widgetId)
-						: undefined;
-
-				if (!token) {
-					showStatus(
-						'Please complete the Cloudflare Turnstile verification check before continuing.',
-					);
-					return null;
-				}
-
-				return {
-					'x-captcha-response': token,
-					'x-turnstile-surface': surface,
-				};
-			}
-
-			function resetTurnstileSurface(surface: 'register' | 'login') {
-				const widgetId =
-					surface === 'register' ? registerWidgetId : loginWidgetId;
-				if (widgetId !== undefined) {
-					turnstileWindow.turnstile?.reset(widgetId);
-				}
-			}
-
-			for (const button of oauthButtons) {
-				button.addEventListener('click', async () => {
-					const provider = button.dataset.oauthProvider;
-					if (provider !== 'github' && provider !== 'google') return;
-
-					const surface =
-						button.dataset.oauthSurface === 'register' ? 'register' : 'login';
-					const captchaHeaders = resolveTurnstileHeaders(surface);
-					if (!captchaHeaders) return;
-
-					clearStatus();
-					setButtonsBusy(true);
-
-					try {
-						const { error } = await signIn.social({
-							provider,
-							callbackURL: '/',
-							errorCallbackURL: '/',
-							fetchOptions: {
-								headers: captchaHeaders,
-							},
-						});
-
-						if (error) {
-							showStatus(error.message ?? `Failed to start ${provider} sign-in.`);
-							resetTurnstileSurface(surface);
-							setButtonsBusy(false);
+					signOutButton?.addEventListener('click', async () => {
+						if (statusEl) {
+							statusEl.textContent = '';
+							statusEl.hidden = true;
 						}
-					} catch {
-						showStatus(`Network error while starting ${provider} sign-in.`);
-						resetTurnstileSurface(surface);
-						setButtonsBusy(false);
-					}
-				});
-			}
+						signOutButton.disabled = true;
 
-			signInForm?.addEventListener('submit', async (event) => {
-				event.preventDefault();
-				if (!signInIdentifier || !signInPassword) return;
+						const { error } = await signOut();
+						if (error) {
+							if (statusEl) {
+								statusEl.textContent = error.message ?? 'Failed to sign out.';
+								statusEl.hidden = false;
+							}
+							signOutButton.disabled = false;
+							return;
+						}
 
-				const rawIdentifier = signInIdentifier.value.trim();
-				const password = signInPassword.value;
-
-				if (!rawIdentifier || !password) {
-					showStatus('Enter both your email (or @username) and password.');
-					(!rawIdentifier ? signInIdentifier : signInPassword).focus();
-					return;
-				}
-
-				const captchaHeaders = resolveTurnstileHeaders('login');
-				if (!captchaHeaders) return;
-
-				clearStatus();
-				setButtonsBusy(true);
-
-				try {
-					const isEmail =
-						rawIdentifier.includes('@') && !rawIdentifier.startsWith('@');
-					const result = isEmail
-						? await signIn.email({
-								email: rawIdentifier,
-								password,
-								callbackURL: '/',
-								fetchOptions: { headers: captchaHeaders },
-							})
-						: await signIn.username({
-								username: rawIdentifier.replace(/^@/, ''),
-								password,
-								callbackURL: '/',
-								fetchOptions: { headers: captchaHeaders },
-							});
-
-					if (result.error) {
-						showStatus(result.error.message ?? 'Invalid credentials.');
-						resetTurnstileSurface('login');
-						setButtonsBusy(false);
-						return;
-					}
-
-					window.location.assign('/');
-				} catch {
-					showStatus('Network error while signing in. Please try again.');
-					resetTurnstileSurface('login');
-					setButtonsBusy(false);
-				}
-			});
-
-			signOutButton?.addEventListener('click', async () => {
-				clearStatus();
-				setButtonsBusy(true);
-
-				const { error } = await signOut();
-				if (error) {
-					showStatus(error.message ?? 'Failed to sign out.');
-					setButtonsBusy(false);
-					return;
-				}
-
-				window.location.reload();
-			});
-		</script>
+						window.location.reload();
+					});
+				</script>
+			)
+		}
 	</body>
 </html>

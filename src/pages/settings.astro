@@ -13,7 +13,7 @@ import {
 const { user, auth } = Astro.locals;
 
 if (!user) {
-	return Astro.redirect('/', 302);
+	return Astro.redirect('/login', 302);
 }
 
 const configuredProviders = getConfiguredOAuthProviders(env);

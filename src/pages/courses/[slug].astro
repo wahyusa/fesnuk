@@ -261,7 +261,11 @@ const pageTitle =
 										)}
 									</span>
 								) : (
-									<a href="/">Sign in with GitHub to enroll or order</a>
+									<>
+										<a href="/login">Sign in</a> or{' '}
+										<a href="/register">Register with GitHub</a> to enroll or
+										order
+									</>
 								)}
 							</p>
 
@@ -315,10 +319,11 @@ const pageTitle =
 											<a href="mailto:support@fesn.uk">support@fesn.uk</a>.
 										</p>
 										<p>
-											<a href="/">
-												Sign in with GitHub to order for{' '}
+											<a href="/login">
+												Sign in to order for{' '}
 												{formatIdr(entry.data.pricing.amountIdr)} via QRIS
-											</a>
+											</a>{' '}
+											(new here? <a href="/register">Register with GitHub</a>)
 										</p>
 									</>
 								) : pendingOrder ? (
