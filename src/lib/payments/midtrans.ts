@@ -173,7 +173,9 @@ export class MidtransQrisGateway implements PaymentGateway {
 		this.baseUrl = options.isProduction
 			? MIDTRANS_PRODUCTION_BASE_URL
 			: MIDTRANS_SANDBOX_BASE_URL;
-		this.fetchImpl = options.fetchImpl ?? fetch;
+		// Wrap default `fetch` so `workerd` receives `globalThis` (not the gateway instance) as `this`.
+		this.fetchImpl =
+			options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
 	}
 
 	private buildAuthHeader(): string {

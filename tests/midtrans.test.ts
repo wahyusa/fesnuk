@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
 	computeMidtransSignature,
 	MidtransQrisGateway,
@@ -123,6 +123,49 @@ describe('Midtrans Core API QRIS gateway', () => {
 			statusCode: 401,
 			code: 'INVALID_SIGNATURE',
 		});
+	});
+
+	it('invokes default globalThis.fetch with globalThis receiver (workerd Illegal invocation guard)', async () => {
+		const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async function (
+			this: unknown,
+		) {
+			if (this !== globalThis) {
+				throw new TypeError('Illegal invocation');
+			}
+			return new Response(
+				JSON.stringify({
+					status_code: '201',
+					transaction_id: 'mid-tx-workerd',
+					order_id: 'TEST-FSK-ORD-1',
+					gross_amount: '24404.00',
+					payment_type: 'qris',
+					transaction_status: 'pending',
+					qr_string: '000201010212-WORKERD',
+				}),
+				{ status: 201, headers: { 'Content-Type': 'application/json' } },
+			);
+		});
+
+		try {
+			const gateway = new MidtransQrisGateway({
+				serverKey: 'SB-Mid-server-workerdTest',
+				isProduction: false,
+			});
+
+			const result = await gateway.createQrisCharge({
+				orderId: 'TEST-FSK-ORD-1',
+				amountIdr: 24_404,
+				itemId: 'astro-cloudflare-from-zero',
+				itemName: 'Test Course',
+				customerName: 'Admin',
+				customerEmail: 'admin@example.com',
+			});
+
+			expect(fetchSpy).toHaveBeenCalledTimes(1);
+			expect(result.providerRef).toBe('mid-tx-workerd');
+		} finally {
+			fetchSpy.mockRestore();
+		}
 	});
 
 	it('parses WIB timestamps (+07:00) and whole-Rupiah gross amounts safely', () => {
