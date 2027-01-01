@@ -15,6 +15,11 @@ export interface EmailDeliveryConfig {
 	allowConsoleFallback: boolean;
 }
 
+export interface MidtransPaymentConfig {
+	serverKey: string;
+	isProduction: boolean;
+}
+
 export interface ResolvedAuthEnv {
 	secret: string;
 	baseURL: string;
@@ -149,4 +154,47 @@ export function getConfiguredOAuthProviders(runtimeEnv: Env): {
 		github: authEnv.github !== null,
 		google: authEnv.google !== null,
 	};
+}
+
+/**
+ * Validates and resolves Midtrans Core API QRIS credentials from Workers `env`.
+ * Returns `null` when `MIDTRANS_SERVER_KEY` is omitted or left as a `placeholder_*`.
+ */
+export function resolveMidtransConfig(
+	runtimeEnv: Pick<Env, 'MIDTRANS_SERVER_KEY' | 'MIDTRANS_IS_PRODUCTION'>,
+): MidtransPaymentConfig | null {
+	if (isPlaceholderOrEmpty(runtimeEnv.MIDTRANS_SERVER_KEY)) {
+		return null;
+	}
+
+	const serverKey = runtimeEnv.MIDTRANS_SERVER_KEY.trim();
+	const rawMode = runtimeEnv.MIDTRANS_IS_PRODUCTION?.trim().toLowerCase() ?? '';
+
+	let isProduction = false;
+	if (rawMode === 'true') {
+		isProduction = true;
+	} else if (rawMode === '' || rawMode === 'false' || isPlaceholderOrEmpty(rawMode)) {
+		isProduction = false;
+	} else {
+		throw new Error(
+			`Invalid MIDTRANS_IS_PRODUCTION "${runtimeEnv.MIDTRANS_IS_PRODUCTION}": expected "true" or "false".`,
+		);
+	}
+
+	if (isProduction && serverKey.startsWith('SB-Mid-server-')) {
+		throw new Error(
+			'Invalid MIDTRANS_SERVER_KEY: sandbox server keys ("SB-Mid-server-...") cannot be used when MIDTRANS_IS_PRODUCTION="true".',
+		);
+	}
+
+	return {
+		serverKey,
+		isProduction,
+	};
+}
+
+export function isPaymentGatewayConfigured(
+	runtimeEnv: Pick<Env, 'MIDTRANS_SERVER_KEY' | 'MIDTRANS_IS_PRODUCTION'>,
+): boolean {
+	return resolveMidtransConfig(runtimeEnv) !== null;
 }

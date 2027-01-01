@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { getConfiguredOAuthProviders, resolveAuthEnv } from '../src/lib/env';
+import {
+	getConfiguredOAuthProviders,
+	isPaymentGatewayConfigured,
+	resolveAuthEnv,
+	resolveMidtransConfig,
+} from '../src/lib/env';
 
 function makeEnv(overrides: Partial<Record<keyof Env, string>> = {}): Env {
 	return {
@@ -14,6 +19,8 @@ function makeEnv(overrides: Partial<Record<keyof Env, string>> = {}): Env {
 		RESEND_API_KEY: 'placeholder_resend_api_key',
 		EMAIL_FROM: 'fesnuk <noreply@fesn.uk>',
 		EMAIL_REPLY_TO: 'support@fesn.uk',
+		MIDTRANS_SERVER_KEY: 'placeholder_midtrans_server_key',
+		MIDTRANS_IS_PRODUCTION: 'false',
 		...overrides,
 	} as Env;
 }
@@ -102,5 +109,40 @@ describe('resolveAuthEnv & getConfiguredOAuthProviders', () => {
 				}),
 			),
 		).toThrow(/Incomplete Google OAuth configuration/);
+	});
+
+	it('resolves Midtrans QRIS config when set, keeps placeholders disabled, and prevents SB- keys in production', () => {
+		expect(resolveMidtransConfig(makeEnv())).toBeNull();
+		expect(isPaymentGatewayConfigured(makeEnv())).toBe(false);
+
+		expect(
+			resolveMidtransConfig(
+				makeEnv({
+					MIDTRANS_SERVER_KEY: '  SB-Mid-server-abc123  ',
+					MIDTRANS_IS_PRODUCTION: 'false',
+				}),
+			),
+		).toEqual({
+			serverKey: 'SB-Mid-server-abc123',
+			isProduction: false,
+		});
+
+		expect(() =>
+			resolveMidtransConfig(
+				makeEnv({
+					MIDTRANS_SERVER_KEY: 'SB-Mid-server-abc123',
+					MIDTRANS_IS_PRODUCTION: 'true',
+				}),
+			),
+		).toThrow(/sandbox server keys/);
+
+		expect(() =>
+			resolveMidtransConfig(
+				makeEnv({
+					MIDTRANS_SERVER_KEY: 'Mid-server-prodKey',
+					MIDTRANS_IS_PRODUCTION: 'maybe',
+				}),
+			),
+		).toThrow(/Invalid MIDTRANS_IS_PRODUCTION/);
 	});
 });

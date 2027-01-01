@@ -23,6 +23,8 @@ export default defineConfig({
 			RESEND_API_KEY: bindings.secret(),
 			EMAIL_FROM: bindings.secret(),
 			EMAIL_REPLY_TO: bindings.secret(),
+			MIDTRANS_SERVER_KEY: bindings.secret(),
+			MIDTRANS_IS_PRODUCTION: bindings.secret(),
 		},
 		observability: {
 			enabled: true,
