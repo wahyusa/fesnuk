@@ -2,6 +2,11 @@
 import { env } from 'cloudflare:workers';
 import { eq } from 'drizzle-orm';
 import { createDb, schema } from '../db/index';
+import {
+	type AwardedBadge,
+	isAdminUser,
+	listUserBadges,
+} from '../lib/badge-awards';
 import { buildProfilePath, validateUsernameInput } from '../lib/username';
 
 const rawUsername = Astro.params.username ?? '';
@@ -13,9 +18,11 @@ let profileUser: {
 	username: string | null;
 	displayUsername: string | null;
 	userNumber: number | null;
+	role: 'user' | 'admin';
 	image: string | null;
 	createdAt: Date;
 } | null = null;
+let badges: AwardedBadge[] = [];
 
 if (parsed.valid) {
 	const db = createDb(env.DB);
@@ -27,6 +34,7 @@ if (parsed.valid) {
 			username: schema.user.username,
 			displayUsername: schema.user.displayUsername,
 			userNumber: schema.user.userNumber,
+			role: schema.user.role,
 			image: schema.user.image,
 			createdAt: schema.user.createdAt,
 		})
@@ -35,6 +43,10 @@ if (parsed.valid) {
 		.limit(1);
 
 	profileUser = found[0] ?? null;
+
+	if (profileUser && profileUser.username && rawUsername === profileUser.username) {
+		badges = await listUserBadges(db, profileUser.id);
+	}
 }
 
 if (!profileUser || !profileUser.username) {
@@ -48,7 +60,9 @@ const isOwnProfile = Boolean(profileUser && Astro.locals.user?.id === profileUse
 const handleDisplay = profileUser
 	? `@${profileUser.displayUsername ?? profileUser.username}`
 	: `@${rawUsername}`;
-const pageTitle = profileUser ? `${profileUser.name} (${handleDisplay}) — fesnuk` : 'Profile not found — fesnuk';
+const pageTitle = profileUser
+	? `${profileUser.name} (${handleDisplay}) — fesnuk`
+	: 'Profile not found — fesnuk';
 ---
 
 <!doctype html>
@@ -86,6 +100,7 @@ const pageTitle = profileUser ? `${profileUser.name} (${handleDisplay}) — fesn
 								{typeof profileUser.userNumber === 'number' && (
 									<> · <span>User #{profileUser.userNumber}</span></>
 								)}
+								{isAdminUser(profileUser) && <> · <strong>Admin</strong></>}
 							</p>
 						</header>
 
@@ -108,6 +123,21 @@ const pageTitle = profileUser ? `${profileUser.name} (${handleDisplay}) — fesn
 								</time>
 							</dd>
 						</dl>
+
+						<section aria-labelledby="badges-heading">
+							<h2 id="badges-heading">Badges</h2>
+							{badges.length > 0 ? (
+								<ul>
+									{badges.map((badge) => (
+										<li>
+											<strong>{badge.label}</strong> — {badge.description}
+										</li>
+									))}
+								</ul>
+							) : (
+								<p>No badges earned yet.</p>
+							)}
+						</section>
 
 						{
 							isOwnProfile && (

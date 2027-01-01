@@ -1,5 +1,6 @@
 ---
 import { env } from 'cloudflare:workers';
+import { isAdminUser } from '../lib/badge-awards';
 import { getConfiguredOAuthProviders } from '../lib/env';
 import { buildProfilePath } from '../lib/username';
 
@@ -50,6 +51,7 @@ const callbackError = Astro.url.searchParams.get('error');
 						<p>
 							<strong>{user.name}</strong>
 							{typeof user.userNumber === 'number' && <> · <span>User #{user.userNumber}</span></>}
+							{isAdminUser(user) && <> · <strong>Admin</strong></>}
 						</p>
 						<p>
 							{profilePath ? (
