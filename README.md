@@ -1,6 +1,6 @@
 # fesnuk
 
-Astro SSR application running on Cloudflare Workers with Cloudflare D1, Drizzle ORM, and Better Auth (GitHub and Google OAuth).
+Astro SSR application running on Cloudflare Workers with Cloudflare D1, Drizzle ORM, and Better Auth (Email + Password with Resend email verification/reset, plus GitHub and Google OAuth).
 
 ## Stack
 
@@ -34,6 +34,7 @@ Astro SSR application running on Cloudflare Workers with Cloudflare D1, Drizzle 
      ```
    - Set `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` (callback URL: `http://localhost:4321/api/auth/callback/github`).
    - Optional: set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (redirect URI: `http://localhost:4321/api/auth/callback/google`). Any provider left with `placeholder_*` credentials remains disabled automatically.
+   - Optional locally / required in production: set `RESEND_API_KEY` (`EMAIL_FROM` defaults to `fesnuk <noreply@fesn.uk>`, `EMAIL_REPLY_TO` defaults to `support@fesn.uk`). On `localhost`, leaving `RESEND_API_KEY` as `placeholder_*` prints verification and password-reset URLs to the dev terminal.
 
 3. Generate Worker binding types and apply D1 migrations locally:
 
@@ -65,16 +66,21 @@ Astro SSR application running on Cloudflare Workers with Cloudflare D1, Drizzle 
     │       ├── auth.ts         # Better Auth SQLite tables & relations
     │       └── index.ts        # Schema barrel export
     ├── lib/
-    │   ├── env.ts              # Runtime env & OAuth credential validation
+    │   ├── env.ts              # Runtime env, OAuth, and email config validation
+    │   ├── email.ts            # Provider-agnostic Resend email sender & templates
+    │   ├── password.ts         # Workers-safe Web Crypto PBKDF2 password hasher
+    │   ├── set-password.ts     # Same-origin CSRF-checked set-password handler
     │   ├── auth.ts             # Request-scoped Better Auth factory (createAuth)
-    │   ├── auth-client.ts      # Browser auth client (signIn, signOut, updateUser, isUsernameAvailable)
+    │   ├── auth-client.ts      # Browser auth client (signIn, signUp, resetPassword, etc.)
     │   ├── username.ts         # @username validation, reserved handles, and /@username path helper
     │   └── routing.ts          # %40 profile canonicalization & post-auth onboarding redirect rules
     └── pages/
-        ├── index.astro         # Starter auth status & OAuth sign-in page
+        ├── index.astro         # OAuth + Email/Username sign-in & sign-up page
+        ├── reset-password.astro # Password reset request & confirmation page
         ├── onboarding.astro    # Post-auth @username claim page
-        ├── settings.astro      # Connected social accounts & @username settings page
+        ├── settings.astro      # Handle, Set/Change Password, & connected accounts page
         ├── @[username].astro   # Public user profile page (/@username, User #N badge)
+        ├── api/account/set-password.ts # Authenticated server-only set-password route
         └── api/auth/[...all].ts # Better Auth catch-all HTTP handler (/api/auth/*)
 ```
 
