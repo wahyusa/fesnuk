@@ -12,6 +12,7 @@ export const user = sqliteTable('user', {
 	username: text('username').unique(),
 	displayUsername: text('display_username'),
 	userNumber: integer('user_number').unique(),
+	role: text('role', { enum: ['user', 'admin'] }).default('user').notNull(),
 	createdAt: integer('created_at', { mode: 'timestamp_ms' }).default(nowMs).notNull(),
 	updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
 		.default(nowMs)
