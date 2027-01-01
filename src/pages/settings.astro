@@ -1,5 +1,6 @@
 ---
 import { env } from 'cloudflare:workers';
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '../lib/auth';
 import { getConfiguredOAuthProviders } from '../lib/env';
 import {
 	buildProfilePath,
@@ -40,6 +41,8 @@ const oauthProviders = [
 const linkedByProvider = new Map(
 	linkedAccounts.map((account) => [account.providerId, account]),
 );
+const credentialAccount = linkedByProvider.get('credential') ?? null;
+const hasPassword = credentialAccount !== null;
 
 const callbackError = Astro.url.searchParams.get('error');
 const callbackErrorDescription = Astro.url.searchParams.get('error_description');
@@ -88,6 +91,7 @@ const callbackErrorDescription = Astro.url.searchParams.get('error_description')
 				<h2 id="handle-heading">Public username</h2>
 				<form
 					id="handle-form"
+					aria-labelledby="handle-heading"
 					method="post"
 					action="/api/auth/update-user"
 					data-current-username={user.username ?? ''}
@@ -122,14 +126,118 @@ const callbackErrorDescription = Astro.url.searchParams.get('error_description')
 				</form>
 			</section>
 
+			<section aria-labelledby="password-heading">
+				<h2 id="password-heading">Password</h2>
+
+				{
+					hasPassword ? (
+						<form id="change-password-form" aria-labelledby="password-heading" method="post" novalidate>
+							<div>
+								<label for="current-password-input">Current password *</label>
+								<input
+									id="current-password-input"
+									name="currentPassword"
+									type="password"
+									required
+									autocomplete="current-password"
+									enterkeyhint="next"
+								/>
+							</div>
+
+							<div>
+								<label for="change-new-password-input">New password *</label>
+								<input
+									id="change-new-password-input"
+									name="newPassword"
+									type="password"
+									required
+									minlength={MIN_PASSWORD_LENGTH}
+									maxlength={MAX_PASSWORD_LENGTH}
+									autocomplete="new-password"
+									enterkeyhint="done"
+									aria-describedby="change-password-help"
+								/>
+								<p id="change-password-help">
+									{MIN_PASSWORD_LENGTH}–{MAX_PASSWORD_LENGTH} characters.
+								</p>
+							</div>
+
+							<div>
+								<input
+									id="revoke-other-sessions"
+									name="revokeOtherSessions"
+									type="checkbox"
+									checked
+								/>
+								<label for="revoke-other-sessions">Sign out of other devices</label>
+							</div>
+
+							<button id="change-password-btn" type="submit">Change password</button>
+						</form>
+					) : (
+						<>
+							<p>
+								No password set yet. Add a password so you can also sign in with{' '}
+								<strong>{user.email}</strong>
+								{user.username ? ` or @${currentDisplayHandle}` : ''}.
+							</p>
+							<form id="set-password-form" aria-labelledby="password-heading" method="post" novalidate>
+								<div>
+									<label for="set-new-password-input">New password *</label>
+									<input
+										id="set-new-password-input"
+										name="newPassword"
+										type="password"
+										required
+										minlength={MIN_PASSWORD_LENGTH}
+										maxlength={MAX_PASSWORD_LENGTH}
+										autocomplete="new-password"
+										enterkeyhint="done"
+										aria-describedby="set-password-help"
+									/>
+									<p id="set-password-help">
+										{MIN_PASSWORD_LENGTH}–{MAX_PASSWORD_LENGTH} characters.
+									</p>
+								</div>
+
+								<button id="set-password-btn" type="submit">Set password</button>
+							</form>
+						</>
+					)
+				}
+
+				<p id="password-status" role="status" aria-live="polite" hidden></p>
+			</section>
+
 			<section aria-labelledby="connections-heading">
 				<h2 id="connections-heading">Connected accounts</h2>
 				<p>
-					Link multiple providers so you can sign in with any of them under the same
-					account.
+					Link multiple sign-in methods so you can access the same account through any of
+					them.
 				</p>
 
 				<ul>
+					<li>
+						<p>
+							<strong>Email &amp; Password</strong>:{' '}
+							{credentialAccount ? (
+								<>
+									Configured (since{' '}
+									<time datetime={new Date(credentialAccount.createdAt).toISOString()}>
+										{new Date(credentialAccount.createdAt).toLocaleDateString('en-US', {
+											year: 'numeric',
+											month: 'short',
+											day: 'numeric',
+										})}
+									</time>
+									)
+								</>
+							) : (
+								'Not configured (use the Password section above to add one)'
+							)}
+						</p>
+					</li>
+
 					{
 						oauthProviders.map((provider) => {
 							const linked = linkedByProvider.get(provider.id);
@@ -169,8 +277,8 @@ const callbackErrorDescription = Astro.url.searchParams.get('error_description')
 											</button>
 											{!canUnlinkAny && (
 												<p id={hintId}>
-													Connect another sign-in method before unlinking your only
-													account.
+													Connect another sign-in method (or set a password above)
+													before unlinking your only account.
 												</p>
 											)}
 										</>
@@ -204,6 +312,7 @@ const callbackErrorDescription = Astro.url.searchParams.get('error_description')
 
 		<script>
 			import {
+				changePassword,
 				isUsernameAvailable,
 				linkSocial,
 				unlinkAccount,
@@ -215,6 +324,29 @@ const callbackErrorDescription = Astro.url.searchParams.get('error_description')
 			const usernameInput = document.getElementById('username-input') as HTMLInputElement | null;
 			const handleStatus = document.getElementById('handle-status');
 			const saveHandleBtn = document.getElementById('save-handle-btn') as HTMLButtonElement | null;
+
+			const setPasswordForm = document.getElementById('set-password-form') as HTMLFormElement | null;
+			const setNewPasswordInput = document.getElementById(
+				'set-new-password-input',
+			) as HTMLInputElement | null;
+			const setPasswordBtn = document.getElementById('set-password-btn') as HTMLButtonElement | null;
+
+			const changePasswordForm = document.getElementById(
+				'change-password-form',
+			) as HTMLFormElement | null;
+			const currentPasswordInput = document.getElementById(
+				'current-password-input',
+			) as HTMLInputElement | null;
+			const changeNewPasswordInput = document.getElementById(
+				'change-new-password-input',
+			) as HTMLInputElement | null;
+			const revokeOtherSessionsInput = document.getElementById(
+				'revoke-other-sessions',
+			) as HTMLInputElement | null;
+			const changePasswordBtn = document.getElementById(
+				'change-password-btn',
+			) as HTMLButtonElement | null;
+			const passwordStatus = document.getElementById('password-status');
 
 			const connectionsStatus = document.getElementById('connections-status');
 			const linkButtons = document.querySelectorAll<HTMLButtonElement>('[data-link-provider]');
@@ -252,6 +384,17 @@ const callbackErrorDescription = Astro.url.searchParams.get('error_description')
 				}
 				handleStatus.textContent = message;
 				handleStatus.hidden = false;
+			}
+
+			function setPasswordMessage(message: string | null) {
+				if (!passwordStatus) return;
+				if (!message) {
+					passwordStatus.textContent = '';
+					passwordStatus.hidden = true;
+					return;
+				}
+				passwordStatus.textContent = message;
+				passwordStatus.hidden = false;
 			}
 
 			function setConnectionMessage(message: string | null) {
@@ -295,8 +438,6 @@ const callbackErrorDescription = Astro.url.searchParams.get('error_description')
 				saveHandleBtn.disabled = true;
 
 				try {
-					// Only check external availability when switching to a different normalized handle
-					// (allow casing-only updates like `wahyusa` -> `WahyuSA` on the user's own handle).
 					if (check.normalized !== currentNormalized) {
 						const availability = await isUsernameAvailable({
 							username: check.display,
@@ -332,6 +473,80 @@ const callbackErrorDescription = Astro.url.searchParams.get('error_description')
 					setHandleMessage('Network error while updating username.', true);
 					saveHandleBtn.disabled = false;
 				}
+			});
+
+			setPasswordForm?.addEventListener('submit', async (event) => {
+				event.preventDefault();
+				if (!setNewPasswordInput || !setPasswordBtn) return;
+
+				const newPassword = setNewPasswordInput.value;
+				if (newPassword.length < 8) {
+					setPasswordMessage('Password must be at least 8 characters.');
+					setNewPasswordInput.focus();
+					return;
+				}
+
+				setPasswordMessage(null);
+				setPasswordBtn.disabled = true;
+
+				try {
+					const response = await fetch('/api/account/set-password', {
+						method: 'POST',
+						credentials: 'same-origin',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({ newPassword }),
+					});
+
+					if (!response.ok) {
+						const body = (await response.json().catch(() => ({}))) as { message?: string };
+						setPasswordMessage(body.message ?? 'Failed to set password.');
+						setPasswordBtn.disabled = false;
+						return;
+					}
+
+					window.location.reload();
+				} catch {
+					setPasswordMessage('Network error while setting password.');
+					setPasswordBtn.disabled = false;
+				}
+			});
+
+			changePasswordForm?.addEventListener('submit', async (event) => {
+				event.preventDefault();
+				if (!currentPasswordInput || !changeNewPasswordInput || !changePasswordBtn) return;
+
+				const currentPassword = currentPasswordInput.value;
+				const newPassword = changeNewPasswordInput.value;
+
+				if (!currentPassword) {
+					setPasswordMessage('Enter your current password.');
+					currentPasswordInput.focus();
+					return;
+				}
+				if (newPassword.length < 8) {
+					setPasswordMessage('New password must be at least 8 characters.');
+					changeNewPasswordInput.focus();
+					return;
+				}
+
+				setPasswordMessage(null);
+				changePasswordBtn.disabled = true;
+
+				const { error } = await changePassword({
+					currentPassword,
+					newPassword,
+					revokeOtherSessions: Boolean(revokeOtherSessionsInput?.checked),
+				});
+
+				if (error) {
+					setPasswordMessage(error.message ?? 'Failed to change password.');
+					changePasswordBtn.disabled = false;
+					return;
+				}
+
+				changePasswordForm.reset();
+				changePasswordBtn.disabled = false;
+				setPasswordMessage('Password updated.');
 			});
 
 			for (const button of linkButtons) {

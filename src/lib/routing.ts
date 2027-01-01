@@ -1,4 +1,5 @@
 const ONBOARDING_PATH = '/onboarding';
+const RESET_PASSWORD_PATH = '/reset-password';
 const AUTH_API_PREFIX = '/api';
 
 /**
@@ -43,6 +44,8 @@ export function shouldRedirectToOnboarding(params: {
 	if (
 		pathname === ONBOARDING_PATH ||
 		pathname.startsWith(`${ONBOARDING_PATH}/`) ||
+		pathname === RESET_PASSWORD_PATH ||
+		pathname.startsWith(`${RESET_PASSWORD_PATH}/`) ||
 		pathname === AUTH_API_PREFIX ||
 		pathname.startsWith(`${AUTH_API_PREFIX}/`) ||
 		pathname.startsWith('/@') ||

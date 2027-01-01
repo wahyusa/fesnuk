@@ -1,5 +1,6 @@
 ---
 import { env } from 'cloudflare:workers';
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '../lib/auth';
 import { getConfiguredOAuthProviders } from '../lib/env';
 import { buildProfilePath } from '../lib/username';
 
@@ -47,8 +48,8 @@ const profilePath = user?.username ? buildProfilePath(user.username) : null;
 								</>
 							) : (
 								<a href="/onboarding">Choose your @username</a>
-							)}
-							{' '}· <a href="/settings">Account settings</a>
+							)}{' '}
+							· <a href="/settings">Account settings</a>
 						</p>
 						<p>Email: {user.email}</p>
 						{session && (
@@ -64,43 +65,144 @@ const profilePath = user?.username ? buildProfilePath(user.username) : null;
 						</button>
 					</section>
 				) : (
-					<section aria-labelledby="signin-heading">
-						<h2 id="signin-heading">Sign in</h2>
+					<>
+						<section aria-labelledby="oauth-heading">
+							<h2 id="oauth-heading">Sign in with a provider</h2>
 
-						<div>
-							<button
-								type="button"
-								data-oauth-provider="github"
-								aria-describedby={!providers.github ? 'github-hint' : undefined}
-								disabled={!providers.github}
-							>
-								Continue with GitHub
-							</button>
-							{!providers.github && (
-								<p id="github-hint">
-									Configure <code>GITHUB_CLIENT_ID</code> and{' '}
-									<code>GITHUB_CLIENT_SECRET</code> in <code>.env</code> to enable GitHub login.
-								</p>
-							)}
-						</div>
+							<div>
+								<button
+									type="button"
+									data-oauth-provider="github"
+									aria-describedby={!providers.github ? 'github-hint' : undefined}
+									disabled={!providers.github}
+								>
+									Continue with GitHub
+								</button>
+								{!providers.github && (
+									<p id="github-hint">
+										Configure <code>GITHUB_CLIENT_ID</code> and{' '}
+										<code>GITHUB_CLIENT_SECRET</code> in <code>.env</code> to enable GitHub login.
+									</p>
+								)}
+							</div>
 
-						<div>
-							<button
-								type="button"
-								data-oauth-provider="google"
-								aria-describedby={!providers.google ? 'google-hint' : undefined}
-								disabled={!providers.google}
-							>
-								Continue with Google
-							</button>
-							{!providers.google && (
-								<p id="google-hint">
-									Google login placeholder — configure <code>GOOGLE_CLIENT_ID</code> and{' '}
-									<code>GOOGLE_CLIENT_SECRET</code> in <code>.env</code> when ready.
+							<div>
+								<button
+									type="button"
+									data-oauth-provider="google"
+									aria-describedby={!providers.google ? 'google-hint' : undefined}
+									disabled={!providers.google}
+								>
+									Continue with Google
+								</button>
+								{!providers.google && (
+									<p id="google-hint">
+										Google login placeholder — configure <code>GOOGLE_CLIENT_ID</code> and{' '}
+										<code>GOOGLE_CLIENT_SECRET</code> in <code>.env</code> when ready.
+									</p>
+								)}
+							</div>
+						</section>
+
+						<section aria-labelledby="email-signin-heading">
+							<h2 id="email-signin-heading">Sign in with email or username</h2>
+
+							<form id="email-signin-form" aria-labelledby="email-signin-heading" method="post" novalidate>
+								<div>
+									<label for="signin-identifier">Email or @username *</label>
+									<input
+										id="signin-identifier"
+										name="identifier"
+										type="text"
+										required
+										autocomplete="username"
+										autocorrect="off"
+										autocapitalize="none"
+										spellcheck="false"
+										enterkeyhint="next"
+									/>
+								</div>
+
+								<div>
+									<label for="signin-password">Password *</label>
+									<input
+										id="signin-password"
+										name="password"
+										type="password"
+										required
+										autocomplete="current-password"
+										enterkeyhint="done"
+									/>
+								</div>
+
+								<p>
+									<button id="email-signin-btn" type="submit">Sign in</button>{' '}
+									<a href="/reset-password">Forgot password?</a>
 								</p>
-							)}
+							</form>
+						</section>
+
+						<section aria-labelledby="email-signup-heading">
+							<h2 id="email-signup-heading">Create an account with email</h2>
+
+							<form id="email-signup-form" aria-labelledby="email-signup-heading" method="post" novalidate>
+								<div>
+									<label for="signup-name">Full name *</label>
+									<input
+										id="signup-name"
+										name="name"
+										type="text"
+										required
+										maxlength="100"
+										autocomplete="name"
+										enterkeyhint="next"
+									/>
+								</div>
+
+								<div>
+									<label for="signup-email">Email address *</label>
+									<input
+										id="signup-email"
+										name="email"
+										type="email"
+										required
+										autocomplete="email"
+										autocorrect="off"
+										autocapitalize="none"
+										spellcheck="false"
+										enterkeyhint="next"
+									/>
+								</div>
+
+								<div>
+									<label for="signup-password">Password *</label>
+									<input
+										id="signup-password"
+										name="password"
+										type="password"
+										required
+										minlength={MIN_PASSWORD_LENGTH}
+										maxlength={MAX_PASSWORD_LENGTH}
+										autocomplete="new-password"
+										enterkeyhint="done"
+										aria-describedby="signup-password-help"
+									/>
+									<p id="signup-password-help">
+										{MIN_PASSWORD_LENGTH}–{MAX_PASSWORD_LENGTH} characters. We will email a
+										verification link before signing you in.
+									</p>
+								</div>
+
+								<button id="email-signup-btn" type="submit">Create account</button>
+							</form>
+						</section>
+
+						<div id="resend-verification-box" hidden>
+							<button id="resend-verification-btn" type="button">
+								Resend verification email
+							</button>
 						</div>
-					</section>
+					</>
 				)
 			}
 
@@ -108,16 +210,53 @@ const profilePath = user?.username ? buildProfilePath(user.username) : null;
 		</main>
 
 		<script>
-			import { signIn, signOut } from '../lib/auth-client';
+			import {
+				sendVerificationEmail,
+				signIn,
+				signOut,
+				signUp,
+			} from '../lib/auth-client';
 
 			const statusEl = document.getElementById('auth-status');
 			const oauthButtons = document.querySelectorAll<HTMLButtonElement>('[data-oauth-provider]');
 			const signOutButton = document.getElementById('sign-out-btn') as HTMLButtonElement | null;
 
-			function showError(message: string) {
+			const signInForm = document.getElementById('email-signin-form') as HTMLFormElement | null;
+			const signInIdentifier = document.getElementById(
+				'signin-identifier',
+			) as HTMLInputElement | null;
+			const signInPassword = document.getElementById('signin-password') as HTMLInputElement | null;
+			const signInBtn = document.getElementById('email-signin-btn') as HTMLButtonElement | null;
+
+			const signUpForm = document.getElementById('email-signup-form') as HTMLFormElement | null;
+			const signUpName = document.getElementById('signup-name') as HTMLInputElement | null;
+			const signUpEmail = document.getElementById('signup-email') as HTMLInputElement | null;
+			const signUpPassword = document.getElementById('signup-password') as HTMLInputElement | null;
+			const signUpBtn = document.getElementById('email-signup-btn') as HTMLButtonElement | null;
+
+			const resendBox = document.getElementById('resend-verification-box');
+			const resendBtn = document.getElementById(
+				'resend-verification-btn',
+			) as HTMLButtonElement | null;
+			let pendingVerificationEmail: string | null = null;
+
+			function showStatus(message: string) {
 				if (!statusEl) return;
 				statusEl.textContent = message;
 				statusEl.hidden = false;
+			}
+
+			function clearStatus() {
+				if (!statusEl) return;
+				statusEl.textContent = '';
+				statusEl.hidden = true;
+			}
+
+			function revealResendFor(email: string | null) {
+				pendingVerificationEmail = email && email.includes('@') ? email : null;
+				if (resendBox) {
+					resendBox.hidden = pendingVerificationEmail === null;
+				}
 			}
 
 			function setButtonsBusy(busy: boolean) {
@@ -129,9 +268,9 @@ const profilePath = user?.username ? buildProfilePath(user.username) : null;
 						button.disabled = false;
 					}
 				}
-				if (signOutButton) {
-					signOutButton.disabled = busy;
-				}
+				if (signOutButton) signOutButton.disabled = busy;
+				if (signInBtn) signInBtn.disabled = busy;
+				if (signUpBtn) signUpBtn.disabled = busy;
 			}
 
 			for (const button of oauthButtons) {
@@ -139,7 +278,8 @@ const profilePath = user?.username ? buildProfilePath(user.username) : null;
 					const provider = button.dataset.oauthProvider;
 					if (provider !== 'github' && provider !== 'google') return;
 
-					if (statusEl) statusEl.hidden = true;
+					clearStatus();
+					revealResendFor(null);
 					setButtonsBusy(true);
 
 					const { error } = await signIn.social({
@@ -148,19 +288,130 @@ const profilePath = user?.username ? buildProfilePath(user.username) : null;
 					});
 
 					if (error) {
-						showError(error.message ?? `Failed to start ${provider} sign-in.`);
+						showStatus(error.message ?? `Failed to start ${provider} sign-in.`);
 						setButtonsBusy(false);
 					}
 				});
 			}
 
+			signInForm?.addEventListener('submit', async (event) => {
+				event.preventDefault();
+				if (!signInIdentifier || !signInPassword) return;
+
+				const rawIdentifier = signInIdentifier.value.trim();
+				const password = signInPassword.value;
+
+				if (!rawIdentifier || !password) {
+					showStatus('Enter both your email (or @username) and password.');
+					(!rawIdentifier ? signInIdentifier : signInPassword).focus();
+					return;
+				}
+
+				clearStatus();
+				revealResendFor(null);
+				setButtonsBusy(true);
+
+				const isEmail = rawIdentifier.includes('@') && !rawIdentifier.startsWith('@');
+				const result = isEmail
+					? await signIn.email({
+							email: rawIdentifier,
+							password,
+							callbackURL: '/',
+						})
+					: await signIn.username({
+							username: rawIdentifier.replace(/^@/, ''),
+							password,
+							callbackURL: '/',
+						});
+
+				if (result.error) {
+					if (result.error.status === 403) {
+						showStatus(
+							'Please verify your email address first. Check your inbox for the verification link.',
+						);
+						if (isEmail) revealResendFor(rawIdentifier);
+					} else {
+						showStatus(result.error.message ?? 'Invalid credentials.');
+					}
+					setButtonsBusy(false);
+					return;
+				}
+
+				window.location.assign('/');
+			});
+
+			signUpForm?.addEventListener('submit', async (event) => {
+				event.preventDefault();
+				if (!signUpName || !signUpEmail || !signUpPassword) return;
+
+				const name = signUpName.value.trim();
+				const email = signUpEmail.value.trim();
+				const password = signUpPassword.value;
+
+				if (!name) {
+					showStatus('Enter your name.');
+					signUpName.focus();
+					return;
+				}
+				if (!signUpEmail.checkValidity()) {
+					showStatus('Enter a valid email address.');
+					signUpEmail.focus();
+					return;
+				}
+				if (password.length < 8) {
+					showStatus('Password must be at least 8 characters.');
+					signUpPassword.focus();
+					return;
+				}
+
+				clearStatus();
+				setButtonsBusy(true);
+
+				const { error } = await signUp.email({
+					name,
+					email,
+					password,
+					callbackURL: '/',
+				});
+
+				if (error) {
+					showStatus(error.message ?? 'Could not create account.');
+					setButtonsBusy(false);
+					return;
+				}
+
+				signUpForm.reset();
+				setButtonsBusy(false);
+				revealResendFor(email);
+				showStatus(
+					`Verification email sent to ${email}. Open the link in your inbox to finish signing in.`,
+				);
+			});
+
+			resendBtn?.addEventListener('click', async () => {
+				if (!pendingVerificationEmail || !resendBtn) return;
+				resendBtn.disabled = true;
+
+				const { error } = await sendVerificationEmail({
+					email: pendingVerificationEmail,
+					callbackURL: '/',
+				});
+
+				resendBtn.disabled = false;
+				if (error) {
+					showStatus(error.message ?? 'Could not resend verification email.');
+					return;
+				}
+				showStatus(`Sent a fresh verification link to ${pendingVerificationEmail}.`);
+			});
+
 			signOutButton?.addEventListener('click', async () => {
-				if (statusEl) statusEl.hidden = true;
+				clearStatus();
 				setButtonsBusy(true);
 
 				const { error } = await signOut();
 				if (error) {
-					showError(error.message ?? 'Failed to sign out.');
+					showStatus(error.message ?? 'Failed to sign out.');
 					setButtonsBusy(false);
 					return;
 				}
