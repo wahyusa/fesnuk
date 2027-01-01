@@ -44,6 +44,8 @@ describe('profile URL canonicalization & onboarding redirect rules', () => {
 			'/onboarding',
 			'/reset-password',
 			'/cert/FSK-ABCD-EFGH',
+			'/terms',
+			'/contact',
 			'/api/auth/update-user',
 			'/@someone',
 			'/_astro/app.js',

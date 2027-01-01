@@ -1,5 +1,6 @@
 ---
 import { env } from 'cloudflare:workers';
+import SiteFooter from '../components/SiteFooter.astro';
 import { isAdminUser } from '../lib/badge-awards';
 import { getConfiguredOAuthProviders } from '../lib/env';
 import { buildProfilePath } from '../lib/username';
@@ -164,6 +165,8 @@ const callbackError = Astro.url.searchParams.get('error');
 
 			<p id="auth-status" role="status" aria-live="polite" hidden></p>
 		</main>
+
+		<SiteFooter />
 
 		<script>
 			import { signIn, signOut } from '../lib/auth-client';

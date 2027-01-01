@@ -1,4 +1,5 @@
 ---
+import SiteFooter from '../components/SiteFooter.astro';
 import {
 	buildProfilePath,
 	MAX_USERNAME_LENGTH,
@@ -67,6 +68,8 @@ if (user.username) {
 				</div>
 			</form>
 		</main>
+
+		<SiteFooter />
 
 		<script>
 			import { isUsernameAvailable, signOut, updateUser } from '../lib/auth-client';

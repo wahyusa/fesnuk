@@ -1,5 +1,6 @@
 ---
 import { env } from 'cloudflare:workers';
+import SiteFooter from '../components/SiteFooter.astro';
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '../lib/auth';
 import { getConfiguredOAuthProviders } from '../lib/env';
 import {
@@ -385,6 +386,8 @@ const callbackErrorDescription = Astro.url.searchParams.get('error_description')
 				</form>
 			</dialog>
 		</main>
+
+		<SiteFooter />
 
 		<script>
 			import {

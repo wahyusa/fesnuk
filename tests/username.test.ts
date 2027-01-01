@@ -44,7 +44,21 @@ describe('username validation, anti-impersonation, and profile path helpers', ()
 	});
 
 	it('blocks reserved system and impersonation handles case-insensitively', () => {
-		for (const reserved of ['admin', 'ADMIN', 'Fesnuk', 'onboarding', 'settings', 'api', 'support']) {
+		for (const reserved of [
+			'admin',
+			'ADMIN',
+			'Fesnuk',
+			'onboarding',
+			'settings',
+			'api',
+			'support',
+			'terms',
+			'contact',
+			'courses',
+			'checkout',
+			'refund',
+			'webhooks',
+		]) {
 			expect(validateUsernameInput(reserved)).toEqual({
 				valid: false,
 				reason: 'reserved',

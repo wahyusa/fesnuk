@@ -1,6 +1,7 @@
 ---
 import { getCollection } from 'astro:content';
 import { env } from 'cloudflare:workers';
+import SiteFooter from '../components/SiteFooter.astro';
 import { eq } from 'drizzle-orm';
 import { createDb, schema } from '../db/index';
 import {
@@ -215,5 +216,7 @@ const pageTitle = profileUser
 				)
 			}
 		</main>
+
+		<SiteFooter />
 	</body>
 </html>

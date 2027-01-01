@@ -1,6 +1,8 @@
 const ONBOARDING_PATH = '/onboarding';
 const RESET_PASSWORD_PATH = '/reset-password';
 const CERTIFICATE_PATH = '/cert';
+const TERMS_PATH = '/terms';
+const CONTACT_PATH = '/contact';
 const AUTH_API_PREFIX = '/api';
 
 /**
@@ -49,6 +51,10 @@ export function shouldRedirectToOnboarding(params: {
 		pathname.startsWith(`${RESET_PASSWORD_PATH}/`) ||
 		pathname === CERTIFICATE_PATH ||
 		pathname.startsWith(`${CERTIFICATE_PATH}/`) ||
+		pathname === TERMS_PATH ||
+		pathname.startsWith(`${TERMS_PATH}/`) ||
+		pathname === CONTACT_PATH ||
+		pathname.startsWith(`${CONTACT_PATH}/`) ||
 		pathname === AUTH_API_PREFIX ||
 		pathname.startsWith(`${AUTH_API_PREFIX}/`) ||
 		pathname.startsWith('/@') ||

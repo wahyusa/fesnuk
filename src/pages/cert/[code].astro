@@ -1,6 +1,7 @@
 ---
 import { getEntry } from 'astro:content';
 import { env } from 'cloudflare:workers';
+import SiteFooter from '../../components/SiteFooter.astro';
 import { createDb } from '../../db/index';
 import { getPublicCertificateByCode } from '../../lib/course-progress';
 import { buildProfilePath } from '../../lib/username';
@@ -146,5 +147,7 @@ const pageTitle = cert
 				)
 			}
 		</main>
+
+		<SiteFooter />
 	</body>
 </html>
