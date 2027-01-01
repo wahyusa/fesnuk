@@ -1,8 +1,10 @@
 ---
 import { getEntry, render } from 'astro:content';
 import { env } from 'cloudflare:workers';
+import SiteFooter from '../../components/SiteFooter.astro';
 import { createDb } from '../../db/index';
 import { isAdminUser } from '../../lib/badge-awards';
+import { getActivePendingCourseOrder } from '../../lib/course-orders';
 import { getViewerCourseLearningState } from '../../lib/course-progress';
 import { getCourseDetailStats } from '../../lib/course-stats';
 import {
@@ -14,6 +16,7 @@ import {
 	sumCourseDurationSeconds,
 	toPublicSyllabus,
 } from '../../lib/courses';
+import { isPaymentGatewayConfigured } from '../../lib/env';
 import { buildProfilePath } from '../../lib/username';
 
 const slug = Astro.params.slug ?? '';
@@ -46,6 +49,20 @@ const unlock =
 		: null;
 
 const isEnrolled = Boolean(stats?.viewerEnrollment);
+const paymentConfigured = isPaymentGatewayConfigured(env);
+const pendingOrder =
+	entry &&
+	isVisible &&
+	viewer &&
+	!isEnrolled &&
+	unlock &&
+	!unlock.isFreeUnlocked &&
+	entry.data.status === 'published'
+		? await getActivePendingCourseOrder(db, {
+				userId: viewer.id,
+				courseSlug: entry.id,
+			})
+		: null;
 const learning =
 	entry && isVisible && viewer && isEnrolled
 		? await getViewerCourseLearningState(db, {
@@ -233,16 +250,16 @@ const pageTitle =
 										{!unlock.isFreeUnlocked && (
 											<>
 												{' '}
-												— Purchase for{' '}
+												— Order below for{' '}
 												<strong>
 													{formatIdr(entry.data.pricing.amountIdr)}
 												</strong>{' '}
-												via QRIS (checkout coming soon)
+												(IDR) via QRIS
 											</>
 										)}
 									</span>
 								) : (
-									<a href="/">Sign in with GitHub to enroll</a>
+									<a href="/">Sign in with GitHub to enroll or order</a>
 								)}
 							</p>
 
@@ -256,6 +273,178 @@ const pageTitle =
 								</p>
 							)}
 						</section>
+
+						{!isEnrolled && !unlock.isFreeUnlocked && entry.data.status === 'published' && (
+							<section id="checkout">
+								<h2>Order via QRIS (IDR)</h2>
+								<dl>
+									<dt>Course</dt>
+									<dd>{entry.data.title}</dd>
+
+									<dt>Total amount</dt>
+									<dd>
+										<strong>{formatIdr(entry.data.pricing.amountIdr)}</strong>{' '}
+										(Indonesian Rupiah — IDR)
+									</dd>
+
+									<dt>Payment method</dt>
+									<dd>
+										QRIS (displayed directly on this page — no redirect to an
+										external site)
+									</dd>
+
+									<dt>Included</dt>
+									<dd>
+										Instant full course enrollment, verifiable lifetime
+										Certificate of Completion, and the{' '}
+										<strong>69 Club Backer</strong> profile badge
+									</dd>
+								</dl>
+
+								{!viewer ? (
+									<>
+										<p>
+											Review our{' '}
+											<a href="/terms">Terms &amp; Conditions</a>,{' '}
+											<a href="/terms#refund-policy">
+												Return &amp; Refund Policy
+											</a>
+											, or contact{' '}
+											<a href="mailto:support@fesn.uk">support@fesn.uk</a>.
+										</p>
+										<p>
+											<a href="/">
+												Sign in with GitHub to order for{' '}
+												{formatIdr(entry.data.pricing.amountIdr)} via QRIS
+											</a>
+										</p>
+									</>
+								) : pendingOrder ? (
+									<div id="active-qris-panel" data-order-id={pendingOrder.id}>
+										<h3>Scan QRIS to Complete Payment</h3>
+										<p>
+											Order ID: <code>{pendingOrder.id}</code> · Amount:{' '}
+											<strong>{formatIdr(pendingOrder.amountIdr)}</strong> (IDR)
+											{pendingOrder.expiresAt && (
+												<>
+													{' '}
+													· Expires:{' '}
+													<time
+														datetime={pendingOrder.expiresAt.toISOString()}
+													>
+														{pendingOrder.expiresAt.toLocaleString('en-US', {
+															year: 'numeric',
+															month: 'short',
+															day: 'numeric',
+															hour: '2-digit',
+															minute: '2-digit',
+														})}
+													</time>
+												</>
+											)}
+										</p>
+
+										{pendingOrder.qrUrl && (
+											<figure>
+												<img
+													src={pendingOrder.qrUrl}
+													alt={`QRIS payment code for ${entry.data.title} (${formatIdr(pendingOrder.amountIdr)})`}
+													width="280"
+													height="280"
+													referrerpolicy="no-referrer"
+												/>
+												<figcaption>
+													Scan with any Indonesian mobile banking or e-wallet
+													app supporting QRIS to pay{' '}
+													<strong>{formatIdr(pendingOrder.amountIdr)}</strong>.
+												</figcaption>
+											</figure>
+										)}
+
+										{pendingOrder.qrString && (
+											<details>
+												<summary>View raw QRIS payload</summary>
+												<pre
+													role="region"
+													aria-label="Raw QRIS EMVCo string"
+													tabindex="0"
+												><code>{pendingOrder.qrString}</code></pre>
+											</details>
+										)}
+
+										<p>
+											<button
+												id="check-order-status-btn"
+												type="button"
+												data-order-id={pendingOrder.id}
+											>
+												I have paid — Check payment status
+											</button>
+										</p>
+										<p
+											id="order-check-status"
+											role="status"
+											aria-live="polite"
+											hidden
+										></p>
+									</div>
+								) : (
+									<form
+										id="qris-checkout-form"
+										method="post"
+										action={`/api/courses/${entry.id}/checkout`}
+										novalidate
+									>
+										<div>
+											<input
+												type="checkbox"
+												id="accept-terms-checkbox"
+												name="acceptedTerms"
+												required
+												aria-describedby="terms-error"
+											/>{' '}
+											<label for="accept-terms-checkbox">
+												I agree to the{' '}
+												<a href="/terms">Terms &amp; Conditions</a> and{' '}
+												<a href="/terms#refund-policy">
+													Return &amp; Refund Policy
+												</a>{' '}
+												*
+											</label>
+											<p
+												id="terms-error"
+												role="status"
+												aria-live="polite"
+												hidden
+											></p>
+										</div>
+
+										<p>
+											<button
+												id="pay-qris-btn"
+												type="submit"
+												disabled={!paymentConfigured}
+												aria-describedby={
+													!paymentConfigured
+														? 'payment-unconfigured-hint'
+														: undefined
+												}
+											>
+												Pay {formatIdr(entry.data.pricing.amountIdr)} via QRIS
+											</button>
+										</p>
+
+										{!paymentConfigured && (
+											<p id="payment-unconfigured-hint">
+												QRIS payment gateway is being configured. For
+												questions, contact{' '}
+												<a href="mailto:support@fesn.uk">support@fesn.uk</a>.
+											</p>
+										)}
+									</form>
+								)}
+							</section>
+						)}
 
 						{learning && (
 							<section>
@@ -469,6 +658,8 @@ const pageTitle =
 			}
 		</main>
 
+		<SiteFooter />
+
 		<script>
 			const courseRoot = document.getElementById('course-root');
 			const courseSlug = courseRoot?.dataset.courseSlug;
@@ -589,6 +780,163 @@ const pageTitle =
 							);
 						}
 					});
+				}
+
+				const checkoutForm = document.getElementById(
+					'qris-checkout-form',
+				) as HTMLFormElement | null;
+				const acceptTermsCheckbox = document.getElementById(
+					'accept-terms-checkbox',
+				) as HTMLInputElement | null;
+				const termsErrorEl = document.getElementById('terms-error');
+				const payQrisBtn = document.getElementById(
+					'pay-qris-btn',
+				) as HTMLButtonElement | null;
+
+				function setTermsError(message: string | null) {
+					if (!acceptTermsCheckbox || !termsErrorEl) return;
+					if (message) {
+						acceptTermsCheckbox.setAttribute('aria-invalid', 'true');
+						termsErrorEl.textContent = message;
+						termsErrorEl.hidden = false;
+					} else {
+						acceptTermsCheckbox.removeAttribute('aria-invalid');
+						termsErrorEl.textContent = '';
+						termsErrorEl.hidden = true;
+					}
+				}
+
+				acceptTermsCheckbox?.addEventListener('change', () => {
+					if (acceptTermsCheckbox.checked) {
+						setTermsError(null);
+					}
+				});
+
+				checkoutForm?.addEventListener('submit', async (event) => {
+					event.preventDefault();
+					if (!acceptTermsCheckbox || !payQrisBtn) return;
+
+					clearActionError();
+					if (!acceptTermsCheckbox.checked) {
+						setTermsError(
+							'Please check this box to accept the Terms & Conditions and Return & Refund Policy.',
+						);
+						acceptTermsCheckbox.focus();
+						return;
+					}
+
+					setTermsError(null);
+					payQrisBtn.disabled = true;
+
+					try {
+						const res = await fetch(`/api/courses/${encodedSlug}/checkout`, {
+							method: 'POST',
+							headers: { 'Content-Type': 'application/json' },
+							body: JSON.stringify({ acceptedTerms: true }),
+						});
+						const body = (await res.json().catch(() => ({}))) as {
+							message?: string;
+						};
+						if (!res.ok) {
+							showActionError(
+								body.message ?? 'Could not create QRIS payment code.',
+							);
+							payQrisBtn.disabled = false;
+							return;
+						}
+						window.location.assign(`${window.location.pathname}#checkout`);
+						window.location.reload();
+					} catch {
+						showActionError(
+							'Network error while starting QRIS checkout. Please try again.',
+						);
+						payQrisBtn.disabled = false;
+					}
+				});
+
+				const checkOrderBtn = document.getElementById(
+					'check-order-status-btn',
+				) as HTMLButtonElement | null;
+				const orderCheckStatusEl = document.getElementById('order-check-status');
+				let pollStop = false;
+
+				function setOrderStatusMessage(message: string) {
+					if (!orderCheckStatusEl) return;
+					orderCheckStatusEl.textContent = message;
+					orderCheckStatusEl.hidden = false;
+				}
+
+				async function checkPendingOrder(orderId: string, announcePending: boolean) {
+					try {
+						const res = await fetch(
+							`/api/orders/${encodeURIComponent(orderId)}/check`,
+							{
+								method: 'POST',
+								headers: { 'Content-Type': 'application/json' },
+							},
+						);
+						const body = (await res.json().catch(() => ({}))) as {
+							order?: { status?: string };
+							message?: string;
+						};
+						if (!res.ok) {
+							if (announcePending) {
+								setOrderStatusMessage(
+									body.message ?? 'Could not verify payment status yet.',
+								);
+							}
+							return;
+						}
+
+						const status = body.order?.status;
+						if (status === 'paid') {
+							pollStop = true;
+							setOrderStatusMessage('Payment confirmed! Activating your course...');
+							window.location.reload();
+							return;
+						}
+						if (status === 'expired' || status === 'failed') {
+							pollStop = true;
+							setOrderStatusMessage(
+								`This QRIS code has ${status}. Reloading so you can generate a fresh QRIS code...`,
+							);
+							window.location.reload();
+							return;
+						}
+						if (announcePending) {
+							setOrderStatusMessage(
+								'Waiting for QRIS payment settlement. Scan the QR code above and try again in a moment.',
+							);
+						}
+					} catch {
+						if (announcePending) {
+							setOrderStatusMessage(
+								'Network error while checking payment status. Please try again.',
+							);
+						}
+					}
+				}
+
+				const activeOrderId = checkOrderBtn?.dataset.orderId;
+				if (checkOrderBtn && activeOrderId) {
+					checkOrderBtn.addEventListener('click', async () => {
+						clearActionError();
+						checkOrderBtn.disabled = true;
+						await checkPendingOrder(activeOrderId, true);
+						if (!pollStop) {
+							checkOrderBtn.disabled = false;
+						}
+					});
+
+					const intervalId = window.setInterval(() => {
+						if (pollStop) {
+							window.clearInterval(intervalId);
+							return;
+						}
+						if (document.visibilityState === 'visible') {
+							void checkPendingOrder(activeOrderId, false);
+						}
+					}, 8_000);
 				}
 			}
 		</script>
