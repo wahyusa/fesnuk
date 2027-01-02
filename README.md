@@ -132,6 +132,14 @@ Astro SSR application running on Cloudflare Workers with Cloudflare D1, Drizzle 
 | `npm test` | Run Vitest unit and D1/Better Auth integration tests |
 | `npm run test:watch` | Run Vitest in watch mode |
 
+## Testing the Midtrans Webhook Locally
+
+No tunnel needed. Run `npm run dev`, create a sandbox order as an admin (requires real sandbox keys), then:
+
+```sh
+npm run webhook:fake -- <ORDER_ID> <AMOUNT_IDR> [settlement|expire|pending|refund]
+```
+
 ## Database Schema Changes
 
 1. Edit or add table definitions under `src/db/schema/` and export them from `src/db/schema/index.ts`.
