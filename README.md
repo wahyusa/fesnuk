@@ -131,6 +131,9 @@ Astro SSR application running on Cloudflare Workers with Cloudflare D1, Drizzle 
 | `npm run db:studio` | Open Drizzle Studio connected to local D1 SQLite state |
 | `npm test` | Run Vitest unit and D1/Better Auth integration tests |
 | `npm run test:watch` | Run Vitest in watch mode |
+| `npm run check` | Run `astro check` type diagnostics followed by `vitest run` |
+| `npm run test:e2e` | Run Playwright E2E tests against local dev server using system Chrome |
+| `npm run webhook:fake` | Send a locally signed fake Midtrans webhook to `localhost:4321` |
 
 ## Testing the Midtrans Webhook Locally
 

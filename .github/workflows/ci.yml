@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Create throwaway local .env for CI
+        run: |
+          SECRET="$(node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))")"
+          cp .env.example .env
+          node -e "
+            const fs = require('node:fs');
+            const content = fs.readFileSync('.env', 'utf8');
+            fs.writeFileSync(
+              '.env',
+              content.replace('replace-with-at-least-32-chars-random-secret', process.argv[1]),
+            );
+          " "$SECRET"
+
+      - name: Generate Cloudflare Worker types
+        run: npm run generate-types
+
+      - name: Apply local D1 migrations
+        run: npm run db:migrate:local
+
+      - name: Type-check and run Vitest suite
+        run: npm run check
+
+      - name: Build production Worker
+        run: npm run build
+
+      - name: Run Playwright E2E tests (system Chrome)
+        run: npm run test:e2e
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
