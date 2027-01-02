@@ -36,12 +36,12 @@ describe('User identity: monotonic #1+ userNumber & @username claiming', () => {
 			name: 'First User',
 			email: 'first@example.com',
 			emailVerified: true,
-		});
+		}, { method: 'email-password' });
 		const second = await ctx.internalAdapter.createUser({
 			name: 'Second User',
 			email: 'second@example.com',
 			emailVerified: true,
-		});
+		}, { method: 'email-password' });
 
 		expect(first.userNumber).toBe(1);
 		expect(second.userNumber).toBe(2);
@@ -54,7 +54,7 @@ describe('User identity: monotonic #1+ userNumber & @username claiming', () => {
 			name: 'Third User',
 			email: 'third@example.com',
 			emailVerified: true,
-		});
+		}, { method: 'email-password' });
 		expect(third.userNumber).toBe(3);
 	});
 
@@ -66,12 +66,12 @@ describe('User identity: monotonic #1+ userNumber & @username claiming', () => {
 			name: 'Alice',
 			email: 'alice@example.com',
 			emailVerified: true,
-		});
+		}, { method: 'email-password' });
 		const bob = await ctx.internalAdapter.createUser({
 			name: 'Bob',
 			email: 'bob@example.com',
 			emailVerified: true,
-		});
+		}, { method: 'email-password' });
 
 		const aliceSession = await ctx.internalAdapter.createSession(alice.id, false);
 		const bobSession = await ctx.internalAdapter.createSession(bob.id, false);

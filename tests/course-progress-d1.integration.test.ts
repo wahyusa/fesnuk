@@ -81,13 +81,13 @@ describe('Course enrollment, lesson progress & patchable lifetime certificates D
 			email: 'admin@example.com',
 			emailVerified: true,
 			username: 'wahyusa',
-		});
+		}, { method: 'email-password' });
 		const member = await ctx.internalAdapter.createUser({
 			name: 'Member',
 			email: 'member@example.com',
 			emailVerified: true,
 			username: 'member',
-		});
+		}, { method: 'email-password' });
 
 		const courseSlug = 'astro-cloudflare-from-zero';
 		const dayOne = new Date('2027-01-02T00:00:00.000Z');
@@ -151,7 +151,7 @@ describe('Course enrollment, lesson progress & patchable lifetime certificates D
 			emailVerified: true,
 			username: 'adalovelace',
 			displayUsername: 'AdaLovelace',
-		});
+		}, { method: 'email-password' });
 
 		const courseSlug = 'astro-cloudflare-from-zero';
 

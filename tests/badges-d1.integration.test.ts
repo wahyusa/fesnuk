@@ -41,16 +41,16 @@ describe('Roles & Badges D1 integration', () => {
 		const ctx = await auth.$context;
 		const db = createDb(harness.d1);
 
-		const first = await ctx.internalAdapter.createUser({
+		const first = await ctx.internalAdapter.createUser<{ role?: string; userNumber?: number }>({
 			name: 'Founder',
 			email: 'founder@example.com',
 			emailVerified: true,
-		});
-		const second = await ctx.internalAdapter.createUser({
+		}, { method: 'email-password' });
+		const second = await ctx.internalAdapter.createUser<{ role?: string; userNumber?: number }>({
 			name: 'Member Two',
 			email: 'two@example.com',
 			emailVerified: true,
-		});
+		}, { method: 'email-password' });
 
 		expect(first.userNumber).toBe(1);
 		expect(first.role).toBe('admin');
@@ -72,12 +72,12 @@ describe('Roles & Badges D1 integration', () => {
 			name: 'Member Fifty',
 			email: 'fifty@example.com',
 			emailVerified: true,
-		});
+		}, { method: 'email-password' });
 		const fiftyFirst = await ctx.internalAdapter.createUser({
 			name: 'Member Fifty-One',
 			email: 'fiftyone@example.com',
 			emailVerified: true,
-		});
+		}, { method: 'email-password' });
 
 		expect(fiftieth.userNumber).toBe(50);
 		expect((await listUserBadges(db, fiftieth.id)).map((b) => b.slug)).toEqual([
@@ -97,12 +97,12 @@ describe('Roles & Badges D1 integration', () => {
 			name: 'Admin One',
 			email: 'admin@example.com',
 			emailVerified: true,
-		});
+		}, { method: 'email-password' });
 		const member = await ctx.internalAdapter.createUser({
 			name: 'Regular Member',
 			email: 'member@example.com',
 			emailVerified: true,
-		});
+		}, { method: 'email-password' });
 		expect(member.role).toBe('user');
 
 		const session = await ctx.internalAdapter.createSession(member.id, false);

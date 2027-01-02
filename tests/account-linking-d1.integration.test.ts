@@ -53,7 +53,7 @@ describe('Multi-social account linking, listing, unlinking & token encryption', 
 			name: 'Wahyu',
 			email: 'wahyu@example.com',
 			emailVerified: true,
-		});
+		}, { method: 'email-password' });
 		const ghAccount = await ctx.internalAdapter.createAccount({
 			userId: user.id,
 			providerId: 'github',
@@ -107,7 +107,7 @@ describe('Multi-social account linking, listing, unlinking & token encryption', 
 			name: 'Wahyu',
 			email: 'wahyu@example.com',
 			emailVerified: true,
-		});
+		}, { method: 'email-password' });
 		const cookieHeader = await createSignedSessionCookie(auth, user.id);
 
 		// Configured provider (GitHub) starts link flow and records link verification state in D1
@@ -159,12 +159,12 @@ describe('Multi-social account linking, listing, unlinking & token encryption', 
 			name: 'Alice',
 			email: 'alice@example.com',
 			emailVerified: true,
-		});
+		}, { method: 'email-password' });
 		const bob = await ctx.internalAdapter.createUser({
 			name: 'Bob',
 			email: 'bob@example.com',
 			emailVerified: true,
-		});
+		}, { method: 'email-password' });
 
 		const aliceGh = await ctx.internalAdapter.createAccount({
 			userId: alice.id,

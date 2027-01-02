@@ -63,7 +63,7 @@ describe('Midtrans Core API QRIS gateway', () => {
 				gross_amount: 24_404,
 			},
 		});
-		const items = (capturedBody as { item_details: Array<{ name: string }> }).item_details;
+		const items = (capturedBody as unknown as { item_details: Array<{ name: string }> }).item_details;
 		expect(items[0]!.name.length).toBeLessThanOrEqual(50);
 
 		expect(result).toEqual({

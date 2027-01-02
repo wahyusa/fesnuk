@@ -45,14 +45,14 @@ describe('Course D1 orders, enrollments & aggregate stats', () => {
 			emailVerified: true,
 			username: 'alice',
 			displayUsername: 'Alice',
-		});
+		}, { method: 'email-password' });
 		const bob = await ctx.internalAdapter.createUser({
 			name: 'Bob',
 			email: 'bob-private@example.com',
 			emailVerified: true,
 			username: 'bob',
 			displayUsername: 'Bob',
-		});
+		}, { method: 'email-password' });
 
 		const slug = 'astro-cloudflare-from-zero';
 		const now = new Date('2027-01-01T10:00:00.000Z');

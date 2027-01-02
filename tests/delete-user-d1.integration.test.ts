@@ -51,7 +51,7 @@ describe('Account deletion (`POST /api/auth/delete-user`)', () => {
 			name: 'Protected User',
 			email: 'protected@example.com',
 			emailVerified: true,
-		});
+		}, { method: 'email-password' });
 		const passwordHash = await ctx.password.hash('CorrectPassword123!');
 		await ctx.internalAdapter.linkAccount({
 			userId: user.id,
@@ -100,7 +100,7 @@ describe('Account deletion (`POST /api/auth/delete-user`)', () => {
 			name: 'Departing User',
 			email: 'departing@example.com',
 			emailVerified: true,
-		});
+		}, { method: 'email-password' });
 		expect(firstUser.userNumber).toBe(1);
 
 		await ctx.internalAdapter.createAccount({
@@ -145,7 +145,7 @@ describe('Account deletion (`POST /api/auth/delete-user`)', () => {
 			name: 'Next User',
 			email: 'next@example.com',
 			emailVerified: true,
-		});
+		}, { method: 'email-password' });
 		expect(nextUser.userNumber).toBe(2);
 	});
 });

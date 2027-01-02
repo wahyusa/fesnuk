@@ -73,17 +73,17 @@ describe('Course QRIS orders, Midtrans webhook settlement & 69 Club Backer badge
 			name: 'Buyer One',
 			email: 'buyer1@example.com',
 			emailVerified: true,
-		});
+		}, { method: 'email-password' });
 		const buyer2 = await ctx.internalAdapter.createUser({
 			name: 'Buyer Two',
 			email: 'buyer2@example.com',
 			emailVerified: true,
-		});
+		}, { method: 'email-password' });
 		const freeLearner = await ctx.internalAdapter.createUser({
 			name: 'Free Learner',
 			email: 'free@example.com',
 			emailVerified: true,
-		});
+		}, { method: 'email-password' });
 
 		let midtransChargeCalls = 0;
 		const gateway = new MidtransQrisGateway({
@@ -278,7 +278,7 @@ describe('Course QRIS orders, Midtrans webhook settlement & 69 Club Backer badge
 			name: 'Buyer',
 			email: 'buyer@example.com',
 			emailVerified: true,
-		});
+		}, { method: 'email-password' });
 
 		const gateway = new MidtransQrisGateway({
 			serverKey: 'SB-Mid-server-integrationSecret',
@@ -340,12 +340,12 @@ describe('Course QRIS orders, Midtrans webhook settlement & 69 Club Backer badge
 			name: 'Admin Tester',
 			email: 'admin@example.com',
 			emailVerified: true,
-		});
+		}, { method: 'email-password' });
 		const regularMember = await ctx.internalAdapter.createUser({
 			name: 'Regular Member',
 			email: 'member@example.com',
 			emailVerified: true,
-		});
+		}, { method: 'email-password' });
 
 		const sandboxGateway = new MidtransQrisGateway({
 			serverKey,

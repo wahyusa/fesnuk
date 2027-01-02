@@ -115,7 +115,7 @@ describe('Email + password sign-up, verification, password reset & social set-pa
 			name: 'Reset Tester',
 			email: 'reset@example.com',
 			emailVerified: true,
-		});
+		}, { method: 'email-password' });
 		await ctx.internalAdapter.linkAccount({
 			userId: user.id,
 			providerId: 'credential',
@@ -199,7 +199,7 @@ describe('Email + password sign-up, verification, password reset & social set-pa
 			name: 'Wahyu',
 			email: 'wahyu@example.com',
 			emailVerified: true,
-		});
+		}, { method: 'email-password' });
 		await ctx.internalAdapter.createAccount({
 			userId: ghUser.id,
 			providerId: 'github',
