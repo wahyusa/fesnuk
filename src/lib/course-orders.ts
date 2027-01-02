@@ -395,7 +395,7 @@ export async function applyVerifiedPaymentEvent(
 				status: params.event.status,
 				providerRef: params.event.providerRef ?? existing.providerRef,
 			})
-			.where(eq(schema.courseOrder.id, existing.id));
+			.where(and(eq(schema.courseOrder.id, existing.id), eq(schema.courseOrder.status, 'pending')));
 
 		const updated = (await readCourseOrderById(db, existing.id))!;
 		return { order: updated, settledNow: false };
