@@ -1,28 +1,20 @@
 import { env } from 'cloudflare:workers';
 import type { APIRoute } from 'astro';
 import { createDb } from '../../../../db/index';
+import { requireUser } from '../../../../lib/api';
 import {
 	handleOrderOrPaymentError,
 	reconcileUserCourseOrderStatus,
 	serializeCourseOrder,
 } from '../../../../lib/course-orders';
 import {
-	assertSameOriginRequest,
 	courseApiJsonResponse,
 } from '../../../../lib/course-progress';
 import { createPaymentGateway } from '../../../../lib/payments/index';
 
 export const POST: APIRoute = async ({ params, request, locals }) => {
-	const originError = assertSameOriginRequest(request);
-	if (originError) return originError;
-
-	const viewer = locals.user;
-	if (!viewer) {
-		return courseApiJsonResponse(
-			{ code: 'UNAUTHORIZED', message: 'Sign in required.' },
-			401,
-		);
-	}
+	const viewer = requireUser(request, locals.user);
+	if (viewer instanceof Response) return viewer;
 
 	const orderId = params.orderId?.trim() ?? '';
 	if (!orderId) {
