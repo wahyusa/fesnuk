@@ -32,7 +32,10 @@ jobs:
             const content = fs.readFileSync('.env', 'utf8');
             fs.writeFileSync(
               '.env',
-              content.replace('replace-with-at-least-32-chars-random-secret', process.argv[1]),
+              content
+                .replace('replace-with-at-least-32-chars-random-secret', process.argv[1])
+                .replace('placeholder_midtrans_server_key', 'Mid-server-ci-e2e-test-key')
+                .replace('MIDTRANS_IS_PRODUCTION=\"false\"', 'MIDTRANS_IS_PRODUCTION=\"true\"'),
             );
           " "$SECRET"
 
