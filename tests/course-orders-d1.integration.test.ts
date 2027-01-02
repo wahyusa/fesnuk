@@ -1,5 +1,6 @@
+import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createDb } from '../src/db/index';
+import { createDb, schema } from '../src/db/index';
 import { createAuth } from '../src/lib/auth';
 import { listUserBadges } from '../src/lib/badge-awards';
 import {
@@ -498,5 +499,78 @@ describe('Course QRIS orders, Midtrans webhook settlement & 69 Club Backer badge
 			statusCode: 404,
 			code: 'ORDER_NOT_FOUND',
 		});
+	});
+
+	it('marks an expired pending QRIS order as expired and creates a fresh order on retry', async () => {
+		const auth = createAuth(buildRuntimeEnv(harness.d1));
+		const ctx = await auth.$context;
+		const db = createDb(harness.d1);
+
+		const buyer = await ctx.internalAdapter.createUser(
+			{
+				name: 'Retry Buyer',
+				email: 'retry-buyer@example.com',
+				emailVerified: true,
+			},
+			{ method: 'email-password' },
+		);
+
+		let chargeCalls = 0;
+		const gateway = new MidtransQrisGateway({
+			serverKey: 'SB-Mid-server-integrationSecret',
+			isProduction: true,
+			fetchImpl: async (_input, init) => {
+				chargeCalls += 1;
+				const reqBody = JSON.parse(String(init?.body)) as {
+					transaction_details: { order_id: string };
+				};
+				return new Response(
+					JSON.stringify({
+						status_code: '201',
+						transaction_id: `mid-tx-retry-${chargeCalls}`,
+						order_id: reqBody.transaction_details.order_id,
+						gross_amount: '24404.00',
+						payment_type: 'qris',
+						transaction_status: 'pending',
+						qr_string: `000201010212-QR-RETRY-${chargeCalls}`,
+						// 2027-01-02 12:15:00 WIB = 2027-01-02T05:15:00Z
+						expiry_time: chargeCalls === 1 ? '2027-01-02 12:15:00' : '2027-01-02 13:00:00',
+					}),
+					{ status: 201, headers: { 'Content-Type': 'application/json' } },
+				);
+			},
+		});
+
+		const first = await createOrReuseCourseQrisOrder(db, {
+			userId: buyer.id,
+			userName: buyer.name,
+			userEmail: buyer.email,
+			courseSlug: 'astro-cloudflare-from-zero',
+			course: sampleCourse,
+			gateway,
+			now: new Date('2027-01-02T05:00:00.000Z'),
+		});
+		expect(first.created).toBe(true);
+
+		// Retry 20 minutes later, after the first QRIS expiry window has elapsed
+		const second = await createOrReuseCourseQrisOrder(db, {
+			userId: buyer.id,
+			userName: buyer.name,
+			userEmail: buyer.email,
+			courseSlug: 'astro-cloudflare-from-zero',
+			course: sampleCourse,
+			gateway,
+			now: new Date('2027-01-02T05:20:00.000Z'),
+		});
+		expect(second.created).toBe(true);
+		expect(second.order.id).not.toBe(first.order.id);
+		expect(chargeCalls).toBe(2);
+
+		const [firstStored] = await db
+			.select({ status: schema.courseOrder.status })
+			.from(schema.courseOrder)
+			.where(eq(schema.courseOrder.id, first.order.id))
+			.limit(1);
+		expect(firstStored?.status).toBe('expired');
 	});
 });

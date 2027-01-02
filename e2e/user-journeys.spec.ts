@@ -267,4 +267,234 @@ test.describe('Authenticated user journeys', () => {
 			await cleanupE2eUser(user.id);
 		}
 	});
+
+	test('/settings mutations: handle collision, handle update, password change & account deletion', async ({
+		page,
+	}) => {
+		const pageErrors: string[] = [];
+		page.on('pageerror', (err) => pageErrors.push(err.message));
+
+		const suffix = uniqueSuffix();
+		const takenHandle = `e2e_taken_${suffix}`;
+		const initialHandle = `e2e_set_${suffix}`;
+		const newHandle = `e2e_new_${suffix}`;
+		const oldPassword = `OldPass_${suffix}_!23`;
+		const newPassword = `NewPass_${suffix}_!99`;
+
+		const otherUser = await seedE2eUser({
+			name: `Other ${suffix}`,
+			email: `e2e-other-${suffix}@example.com`,
+			password: oldPassword,
+			username: takenHandle,
+			displayUsername: takenHandle,
+		});
+		const user = await seedE2eUser({
+			name: `Settings ${suffix}`,
+			email: `e2e-settings-${suffix}@example.com`,
+			password: oldPassword,
+			username: initialHandle,
+			displayUsername: initialHandle,
+		});
+
+		try {
+			await signInWithPassword(page, { identifier: user.email, password: oldPassword });
+			await page.goto('/settings');
+
+			// 1. Handle collision error
+			await page.locator('#username-input').fill(takenHandle);
+			await page.locator('#save-handle-btn').click();
+			await expect(page.locator('#handle-status')).toBeVisible();
+			await expect(page.locator('#handle-status')).toContainText(/already taken/i);
+
+			// 2. Successful handle update reloads page and serves new /@username profile
+			await page.locator('#username-input').fill(newHandle);
+			await Promise.all([
+				page.waitForLoadState('load'),
+				page.locator('#save-handle-btn').click(),
+			]);
+			await expect(page.locator('#handle-form')).toHaveAttribute(
+				'data-current-username',
+				newHandle,
+			);
+			const profileRes = await page.goto(`/@${newHandle}`);
+			expect(profileRes?.status()).toBe(200);
+			await expect(page.locator('body')).toContainText(`@${newHandle}`);
+
+			// 3. Wrong current password fails; correct password updates and works on re-login
+			await page.goto('/settings');
+			await page.locator('#current-password-input').fill('WrongPassword999!');
+			await page.locator('#change-new-password-input').fill(newPassword);
+			await page.locator('#change-password-btn').click();
+			await expect(page.locator('#password-status')).toBeVisible();
+			await expect(page.locator('#password-status')).not.toContainText('Password updated.');
+
+			await page.locator('#current-password-input').fill(oldPassword);
+			await page.locator('#change-new-password-input').fill(newPassword);
+			await page.locator('#change-password-btn').click();
+			await expect(page.locator('#password-status')).toContainText('Password updated.');
+
+			await page.goto('/');
+			await page.locator('#sign-out-btn').click();
+			await expect(page.locator('#sign-out-btn')).toHaveCount(0);
+
+			await signInWithPassword(page, { identifier: `@${newHandle}`, password: newPassword });
+			await expect(page).toHaveURL(/\/$/);
+			await expect(page.locator('#sign-out-btn')).toBeVisible();
+
+			// 4. Account deletion modal rejects wrong confirmation handle, then deletes account
+			await page.goto('/settings');
+			await page.locator('#open-delete-dialog-btn').click();
+			const dialog = page.locator('#delete-account-dialog');
+			await expect(dialog).toBeVisible();
+
+			await page.locator('#delete-confirm-input').fill('wrong-handle');
+			await page.locator('#delete-password-input').fill(newPassword);
+			await page.locator('#confirm-delete-btn').click();
+			await expect(page.locator('#delete-dialog-status')).toBeVisible();
+			await expect(page.locator('#delete-dialog-status')).toContainText(newHandle);
+
+			await page.locator('#delete-confirm-input').fill(newHandle);
+			await page.locator('#delete-password-input').fill(newPassword);
+			await page.locator('#confirm-delete-btn').click();
+			await page.waitForURL(/\/$/, { timeout: 15_000 });
+			await expect(page.locator('#sign-out-btn')).toHaveCount(0);
+
+			const deletedProfileRes = await page.goto(`/@${newHandle}`);
+			expect(deletedProfileRes?.status()).toBe(404);
+			expect(pageErrors).toEqual([]);
+		} finally {
+			await cleanupE2eUser(otherUser.id);
+			await cleanupE2eUser(user.id);
+		}
+	});
+
+	test('checkout terms guard, mocked 500 progress recovery & lifetime certificate survives uncheck', async ({
+		page,
+		request,
+	}) => {
+		const pageErrors: string[] = [];
+		page.on('pageerror', (err) => pageErrors.push(err.message));
+
+		const midtransEnv = getE2eMidtransEnv();
+		expect(
+			midtransEnv.serverKey,
+			'MIDTRANS_SERVER_KEY must be configured (not placeholder) to run signed webhook E2E.',
+		).not.toBeNull();
+		const serverKey = midtransEnv.serverKey!;
+
+		const suffix = uniqueSuffix();
+		const handle = `e2e_edge_${suffix}`;
+		const password = `Pass_${suffix}_!23`;
+		const isSandboxOrder = !midtransEnv.isProduction;
+		const orderId = `${isSandboxOrder ? 'TEST-' : ''}E2E-EDGE-${suffix.toUpperCase()}`;
+
+		const user = await seedE2eUser({
+			name: `E2E Edge ${suffix}`,
+			email: `e2e-edge-${suffix}@example.com`,
+			password,
+			username: handle,
+			displayUsername: handle,
+			role: isSandboxOrder ? 'admin' : 'user',
+		});
+
+		try {
+			await signInWithPassword(page, { identifier: user.email, password });
+			await page.goto(`/courses/${COURSE_SLUG}`);
+
+			// 1. Submitting checkout without accepting Terms & Refund Policy shows inline error
+			await page.locator('#pay-qris-btn').click();
+			await expect(page.locator('#terms-error')).toBeVisible();
+			await expect(page.locator('#terms-error')).toContainText(/Terms & Conditions/i);
+
+			// 2. Seed and settle an order so user can interact with lesson progress
+			await seedPendingCourseOrder({
+				orderId,
+				userId: user.id,
+				courseSlug: COURSE_SLUG,
+				amountIdr: COURSE_AMOUNT_IDR,
+			});
+			const grossAmount = `${COURSE_AMOUNT_IDR}.00`;
+			const settleRes = await request.post('/api/webhooks/midtrans', {
+				headers: { 'Content-Type': 'application/json' },
+				data: {
+					order_id: orderId,
+					status_code: '200',
+					gross_amount: grossAmount,
+					transaction_id: `e2e-tx-${orderId}`,
+					payment_type: 'qris',
+					transaction_status: 'settlement',
+					fraud_status: 'accept',
+					signature_key: signMidtransWebhook({
+						orderId,
+						statusCode: '200',
+						grossAmount,
+						serverKey,
+					}),
+				},
+			});
+			expect(settleRes.status()).toBe(200);
+
+			await page.reload();
+			await expect(page.locator('.lesson-progress-checkbox')).toHaveCount(6);
+
+			// 3. Simulate HTTP 500 on lesson progress update -> UI reverts checkbox & shows error
+			const progressPattern = `**/api/courses/${COURSE_SLUG}/progress`;
+			await page.route(progressPattern, async (route) => {
+				await route.fulfill({
+					status: 500,
+					contentType: 'application/json',
+					body: JSON.stringify({
+						code: 'SIMULATED_500',
+						message: 'Simulated server failure',
+					}),
+				});
+			});
+
+			const firstCheckbox = page.locator('.lesson-progress-checkbox').first();
+			await firstCheckbox.click();
+			await expect(page.locator('#course-action-error')).toBeVisible();
+			await expect(page.locator('#course-action-error')).toContainText(
+				'Simulated server failure',
+			);
+			await expect(firstCheckbox).not.toBeChecked();
+			await expect(firstCheckbox).not.toBeDisabled();
+
+			await page.unroute(progressPattern);
+
+			// 4. Complete all 6 lessons -> certificate issued -> uncheck 1 -> certificate stays valid
+			for (let i = 1; i <= 6; i++) {
+				await Promise.all([
+					page.waitForResponse(
+						(res) =>
+							res.url().includes(`/api/courses/${COURSE_SLUG}/progress`) &&
+							res.status() === 200,
+					),
+					page.locator('.lesson-progress-checkbox:not(:checked)').first().click(),
+				]);
+				await expect(page.locator('.lesson-progress-checkbox:checked')).toHaveCount(i);
+			}
+
+			const certLink = page.locator('a[href^="/cert/FSK-"]').first();
+			await expect(certLink).toBeVisible();
+			const certHref = await certLink.getAttribute('href');
+
+			await Promise.all([
+				page.waitForResponse(
+					(res) =>
+						res.url().includes(`/api/courses/${COURSE_SLUG}/progress`) &&
+						res.status() === 200,
+				),
+				page.locator('.lesson-progress-checkbox:checked').first().click(),
+			]);
+			await expect(page.locator('.lesson-progress-checkbox:checked')).toHaveCount(5);
+			await expect(page.locator(`a[href="${certHref}"]`)).toBeVisible();
+
+			const certRes = await page.goto(certHref!);
+			expect(certRes?.status()).toBe(200);
+			await expect(page.locator('body')).toContainText('Valid for life');
+			expect(pageErrors).toEqual([]);
+		} finally {
+			await cleanupE2eUser(user.id);
+		}
+	});
 });
