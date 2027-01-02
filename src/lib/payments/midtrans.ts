@@ -122,6 +122,10 @@ export function mapMidtransTransactionStatus(
 			return 'failed';
 		case 'pending':
 			return 'pending';
+		case 'refund':
+			return 'refunded';
+		case 'partial_refund':
+			return 'partially_refunded';
 		case 'expire':
 			return 'expired';
 		case 'cancel':

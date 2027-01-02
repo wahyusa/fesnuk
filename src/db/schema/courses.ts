@@ -4,7 +4,7 @@ import { user } from './auth';
 
 const nowMs = sql`(cast(unixepoch('subsecond') * 1000 as integer))`;
 
-export const COURSE_ORDER_STATUSES = ['pending', 'paid', 'expired', 'failed'] as const;
+export const COURSE_ORDER_STATUSES = ['pending', 'paid', 'expired', 'failed', 'refunded'] as const;
 export type CourseOrderStatus = (typeof COURSE_ORDER_STATUSES)[number];
 
 export const COURSE_ENROLLMENT_SOURCES = [

@@ -1,4 +1,4 @@
-export type NormalizedPaymentStatus = 'pending' | 'paid' | 'expired' | 'failed';
+export type NormalizedPaymentStatus = 'pending' | 'paid' | 'expired' | 'failed' | 'refunded' | 'partially_refunded';
 
 export class PaymentGatewayError extends Error {
 	readonly statusCode: number;

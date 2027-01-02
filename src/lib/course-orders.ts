@@ -1,4 +1,4 @@
-import { and, count, desc, eq, isNull } from 'drizzle-orm';
+import { and, count, desc, eq, isNull, ne } from 'drizzle-orm';
 import { type Database, schema } from '../db/index';
 import type { CourseOrderStatus } from '../db/schema/courses';
 import { awardBadgeIfMissing } from './badge-awards';
@@ -15,6 +15,7 @@ import {
 	type CourseFrontmatter,
 	evaluateCourseUnlockStatus,
 } from './courses';
+import { revokeRefundedOrderAccess } from './refunds';
 import {
 	type PaymentGateway,
 	PaymentGatewayError,
@@ -360,6 +361,16 @@ export async function applyVerifiedPaymentEvent(
 		);
 	}
 
+	// A refund is final: late or repeated notifications must not restore access.
+	if (existing.status === 'refunded' || params.event.status === 'refunded') {
+		await db
+			.update(schema.courseOrder)
+			.set({ status: 'refunded', paidAt: existing.paidAt ?? now })
+			.where(eq(schema.courseOrder.id, existing.id));
+		await revokeRefundedOrderAccess(db, existing);
+		return { order: (await readCourseOrderById(db, existing.id))!, settledNow: false };
+	}
+
 	if (existing.status === 'paid') {
 		await grantPaidOrderEntitlements(
 			db,
@@ -378,9 +389,10 @@ export async function applyVerifiedPaymentEvent(
 				paidAt,
 				providerRef: params.event.providerRef ?? existing.providerRef,
 			})
-			.where(eq(schema.courseOrder.id, existing.id));
+			.where(and(eq(schema.courseOrder.id, existing.id), ne(schema.courseOrder.status, 'refunded')));
 
 		const updated = (await readCourseOrderById(db, existing.id))!;
+		if (updated.status !== 'paid') return { order: updated, settledNow: false };
 		await grantPaidOrderEntitlements(db, updated, paidAt);
 		return { order: updated, settledNow: true };
 	}

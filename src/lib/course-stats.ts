@@ -1,4 +1,4 @@
-import { and, count, desc, eq, isNotNull, notLike, sql } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, isNotNull, notLike, sql } from 'drizzle-orm';
 import { type Database, schema } from '../db/index';
 import type { CourseEnrollmentSource } from '../db/schema/courses';
 
@@ -14,7 +14,8 @@ export function isSandboxOrderId(orderId: string): boolean {
  */
 export function countsTowardPublicSales() {
 	return and(
-		eq(schema.courseOrder.status, 'paid'),
+		// Refunded sales still count, so a refund can never lock an unlocked course again.
+		inArray(schema.courseOrder.status, ['paid', 'refunded']),
 		notLike(schema.courseOrder.id, `${SANDBOX_ORDER_ID_PREFIX}%`),
 	)!;
 }
